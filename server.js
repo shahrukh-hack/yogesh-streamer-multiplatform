@@ -1032,6 +1032,536 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
     }
 }
 
+// ============================================================================
+// 🍿 NATIVE MOVIEBOX (Netflix / Prime / Disney+ / Bollywood / Hollywood MP4)
+// ============================================================================
+const MOVIEBOX_BASE = 'https://movie-box.co';
+let cachedMbHome = null;
+let lastMbHomeFetch = 0;
+
+function movieBoxPostJson(apiPath, bodyObj, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+        const bodyStr = JSON.stringify(bodyObj);
+        const req = https.request(`${MOVIEBOX_BASE}${apiPath}`, {
+            method: 'POST',
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
+                'Content-Type': 'application/json',
+                'Referer': `${MOVIEBOX_BASE}/`,
+                'Content-Length': Buffer.byteLength(bodyStr)
+            },
+            timeout: timeoutMs
+        }, (res) => {
+            const stream = getDecompressedStream(res);
+            let b = '';
+            stream.setEncoding('utf8');
+            stream.on('data', c => b += c);
+            stream.on('end', () => {
+                try { resolve(JSON.parse(b)); } catch (e) { reject(e); }
+            });
+            stream.on('error', reject);
+        });
+        req.on('error', reject);
+        req.on('timeout', () => { req.destroy(); reject(new Error('MovieBox timeout')); });
+        req.write(bodyStr);
+        req.end();
+    });
+}
+
+async function getNativeMovieBoxCatalog(typeFilter = 'movie', searchQuery = '') {
+    const q = (searchQuery || '').trim();
+    if (q) {
+        try {
+            const resp = await movieBoxPostJson('/wefeed-h5api-bff/subject/search', {
+                keyword: q, page: 1, perPage: 30, subjectType: typeFilter === 'series' ? 2 : 1
+            });
+            const items = Array.isArray(resp?.data?.items) ? resp.data.items : [];
+            return items.filter(s => s && s.subjectId && s.title).map(s => {
+                const isSeries = Number(s.subjectType) === 2;
+                const poster = s.cover?.url || '';
+                const dp = encodeURIComponent(s.detailPath || '');
+                return {
+                    id: `native:mb:${s.subjectId}:${isSeries ? '2' : '1'}:${dp}`,
+                    name: s.title,
+                    type: isSeries ? 'series' : 'movie',
+                    poster,
+                    background: poster,
+                    imdbRating: s.imdbRatingValue ? String(s.imdbRatingValue) : '8.1',
+                    description: `${s.title} • MovieBox Direct HD MP4 (In-App Web Play)`,
+                    cat: isSeries ? 'SERIES' : 'MOVIES',
+                    isWebPlayable: true
+                };
+            });
+        } catch (e) {
+            return [];
+        }
+    }
+
+    const now = Date.now();
+    if (!cachedMbHome || (now - lastMbHomeFetch >= 900000)) {
+        try {
+            const data = await fetchJson(`${MOVIEBOX_BASE}/wefeed-h5api-bff/home`, { Referer: `${MOVIEBOX_BASE}/` }, 12000);
+            const ops = Array.isArray(data?.data?.operatingList) ? data.data.operatingList : [];
+            const all = [];
+            const seen = new Set();
+            for (const op of ops) {
+                const subs = Array.isArray(op.subjects) ? op.subjects : (Array.isArray(op.banner?.items) ? op.banner.items : []);
+                for (const s of subs) {
+                    const sid = String(s.subjectId || '');
+                    if (!sid || seen.has(sid) || !s.title) continue;
+                    seen.add(sid);
+                    const isSeries = Number(s.subjectType) === 2;
+                    const poster = s.cover?.url || s.image?.url || '';
+                    if (!poster) continue;
+                    const dp = encodeURIComponent(s.detailPath || '');
+                    all.push({
+                        id: `native:mb:${sid}:${isSeries ? '2' : '1'}:${dp}`,
+                        name: s.title,
+                        type: isSeries ? 'series' : 'movie',
+                        poster,
+                        background: poster,
+                        imdbRating: s.imdbRatingValue ? String(s.imdbRatingValue) : '8.2',
+                        description: `${s.title} • MovieBox Direct HD MP4 (In-App Web Play)`,
+                        cat: isSeries ? 'SERIES' : 'MOVIES',
+                        isWebPlayable: true
+                    });
+                }
+            }
+            if (all.length > 0) {
+                cachedMbHome = all;
+                lastMbHomeFetch = now;
+            }
+        } catch (e) {
+            console.error('MovieBox home error:', e.message);
+        }
+    }
+    const list = cachedMbHome || [];
+    return typeFilter ? list.filter(m => m.type === typeFilter) : list;
+}
+
+async function getNativeMovieBoxMeta(rawId) {
+    // Format: native:mb:<subjectId>:<subjectType>:<encodedDetailPath>
+    const parts = rawId.split(':');
+    const sid = parts[2] || '';
+    const stype = parts[3] || '1';
+    const detailPath = decodeURIComponent(parts.slice(4).join(':') || '');
+    const isSeries = stype === '2';
+    try {
+        const data = await fetchJson(`${MOVIEBOX_BASE}/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(detailPath)}`, { Referer: `${MOVIEBOX_BASE}/` }, 10000);
+        const sub = data?.data?.subject || {};
+        const seasons = Array.isArray(data?.data?.resource?.seasons) ? data.data.resource.seasons : [];
+        const poster = sub.cover?.url || '';
+        const videos = [];
+        if (isSeries) {
+            if (seasons.length > 0) {
+                for (const s of seasons) {
+                    const sNum = Number(s.se) || 1;
+                    const maxEp = Math.min(Number(s.maxEp) || 10, 60);
+                    for (let ep = 1; ep <= maxEp; ep++) {
+                        videos.push({
+                            id: `native:mbep:${sid}:${sNum}:${ep}:${encodeURIComponent(detailPath)}`,
+                            title: `Season ${sNum} Episode ${ep}`,
+                            season: sNum,
+                            episode: ep,
+                            thumbnail: poster
+                        });
+                    }
+                }
+            } else {
+                for (let ep = 1; ep <= 10; ep++) {
+                    videos.push({
+                        id: `native:mbep:${sid}:1:${ep}:${encodeURIComponent(detailPath)}`,
+                        title: `Episode ${ep}`,
+                        season: 1,
+                        episode: ep,
+                        thumbnail: poster
+                    });
+                }
+            }
+        }
+        return {
+            id: rawId,
+            type: isSeries ? 'series' : 'movie',
+            name: sub.title || 'MovieBox Title',
+            poster,
+            background: poster,
+            imdbRating: sub.imdbRatingValue ? String(sub.imdbRatingValue) : '8.2',
+            releaseInfo: sub.releaseDate ? String(sub.releaseDate).slice(0, 4) : '',
+            description: sub.description || `${sub.title || ''} • MovieBox Direct HD MP4`,
+            videos: videos.length > 0 ? videos : undefined
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+async function getNativeMovieBoxStreams(rawId, host = '') {
+    try {
+        let sid = '', se = 0, ep = 0, detailPath = '';
+        if (rawId.startsWith('native:mbep:')) {
+            const p = rawId.split(':');
+            sid = p[2] || '';
+            se = Number(p[3]) || 1;
+            ep = Number(p[4]) || 1;
+            detailPath = decodeURIComponent(p.slice(5).join(':') || '');
+        } else {
+            const p = rawId.split(':');
+            sid = p[2] || '';
+            const isSeries = p[3] === '2';
+            se = isSeries ? 1 : 0;
+            ep = isSeries ? 1 : 0;
+            detailPath = decodeURIComponent(p.slice(4).join(':') || '');
+        }
+        const data = await fetchJson(
+            `${MOVIEBOX_BASE}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(sid)}&se=${se}&ep=${ep}`,
+            { Referer: `${MOVIEBOX_BASE}/detail/${detailPath}` },
+            10000
+        );
+        const list = Array.isArray(data?.data?.streams) ? data.data.streams : [];
+        const isSecure = host && !host.includes('localhost') && !host.includes('127.0.0.1');
+        const proto = isSecure ? 'https' : 'http';
+        const streams = list
+            .filter(s => s && s.url && !s.vipLocked)
+            .sort((a, b) => Number(b.resolutions || 0) - Number(a.resolutions || 0))
+            .map(s => {
+                const finalUrl = host
+                    ? `${proto}://${host}/proxy/stream/video.mp4?url=${encodeURIComponent(s.url)}&referer=${encodeURIComponent('https://movie-box.co/')}`
+                    : s.url;
+                return {
+                    name: `⚡ [In-App Player] MovieBox ${s.resolutions || 'HD'}p`,
+                    title: `Direct ${s.format || 'MP4'} (${s.codecName || 'H264'}) • Instant Web Play`,
+                    url: finalUrl,
+                    behaviorHints: { notWebReady: false, proxyHeaders: { request: { Referer: 'https://movie-box.co/' } } },
+                    isWebPlayable: true
+                };
+            });
+        return { streams };
+    } catch (e) {
+        console.error('MovieBox stream error:', e.message);
+        return { streams: [] };
+    }
+}
+
+// ============================================================================
+// 📺 NATIVE DESI SERIALS SCRAPER (StarPlus, Colors, Sony, Zee, SAB TV Daily HD)
+// ============================================================================
+const DESI_SERIALS_BASE = 'https://www.desi-serials.to';
+let cachedDesiSerials = null;
+let lastDesiSerialsFetch = 0;
+
+async function getNativeDesiSerialsCatalog() {
+    const now = Date.now();
+    if (cachedDesiSerials && (now - lastDesiSerialsFetch < 1800000)) {
+        return cachedDesiSerials;
+    }
+    try {
+        const html = await fetchTextSimple(`${DESI_SERIALS_BASE}/`, 10000);
+        const items = [];
+        const seen = new Set();
+        const regex = /<a[^>]+href="(https:\/\/www\.desi-serials\.to\/watch-online\/([a-z0-9-]+)\/([a-z0-9-]+)\/)"[^>]*>([^<]{2,80})<\/a>/gi;
+        let m;
+        while ((m = regex.exec(html)) !== null) {
+            const channel = m[2];
+            const slug = m[3];
+            const rawName = m[4].replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/&#8217;/g, "'").trim();
+            const key = `${channel}/${slug}`;
+            if (!rawName || seen.has(key) || rawName.toLowerCase().includes('watch online')) continue;
+            seen.add(key);
+            const chLabel = channel.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+            items.push({
+                id: `native:ds:${channel}:${slug}`,
+                name: rawName,
+                type: 'series',
+                poster: BRAND_LOGO,
+                background: BRAND_LOGO,
+                imdbRating: '8.5',
+                description: `${rawName} (${chLabel}) • Daily Hindi TV Serial HD Episodes`,
+                cat: 'SERIES',
+                channelName: chLabel,
+                isWebPlayable: true
+            });
+        }
+        if (items.length > 0) {
+            cachedDesiSerials = items;
+            lastDesiSerialsFetch = now;
+        }
+        return items.length > 0 ? items : (cachedDesiSerials || []);
+    } catch (e) {
+        console.error('DesiSerials catalog error:', e.message);
+        return cachedDesiSerials || [];
+    }
+}
+
+async function getNativeDesiSerialMeta(channel, slug) {
+    try {
+        const showUrl = `${DESI_SERIALS_BASE}/watch-online/${channel}/${slug}/`;
+        const html = await fetchTextSimple(showUrl, 10000);
+        const ogImg = (html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || [])[1] || BRAND_LOGO;
+        const h1 = (html.match(/<h1[^>]*>([^<]+)<\/h1>/i) || [])[1] || slug.replace(/-/g, ' ');
+        const cleanShowName = h1.replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
+        const videos = [];
+        const epRegex = /<h2[^>]*>[\s\S]*?<a[^>]+href="(https:\/\/www\.desi-serials\.to\/([^"]+))"[^>]*>([^<]+)<\/a>/gi;
+        let m;
+        let idx = 1;
+        while ((m = epRegex.exec(html)) !== null && idx <= 30) {
+            const epPath = m[2].replace(/\/+$/, '');
+            const epTitle = m[3].replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
+            videos.push({
+                id: `native:dsep:${encodeURIComponent(epPath)}`,
+                title: epTitle,
+                season: 1,
+                episode: idx,
+                thumbnail: ogImg
+            });
+            idx++;
+        }
+        return {
+            id: `native:ds:${channel}:${slug}`,
+            type: 'series',
+            name: cleanShowName,
+            poster: ogImg,
+            background: ogImg,
+            imdbRating: '8.5',
+            description: `${cleanShowName} • Daily HD Episodes (Direct In-App HLS)`,
+            videos
+        };
+    } catch (e) {
+        console.error('DesiSerials meta error:', e.message);
+        return null;
+    }
+}
+
+async function getNativeDesiSerialStreams(encodedPath, host = '') {
+    try {
+        const epPath = decodeURIComponent(encodedPath);
+        const epUrl = `${DESI_SERIALS_BASE}/${epPath}/`;
+        const epHtml = await fetchTextSimple(epUrl, 10000);
+        const tvLinks = [...new Set((epHtml.match(/https?:\/\/tvarticles\.org\/vid+d\.php\?id=\d+/gi) || []))];
+        const streams = [];
+
+        const tasks = tvLinks.slice(0, 3).map(async (tvUrl, idx) => {
+            try {
+                const tvHtml = await fetchTextSimple(tvUrl, 10000);
+                const ifrMatch = tvHtml.match(/<iframe[^>]+src=['"](https?:\/\/flow\.tvlogy\.to\/[^'"]+)['"]/i);
+                if (!ifrMatch) return null;
+                const dsUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36';
+                const flowHtml = await new Promise((resolve, reject) => {
+                    https.get(ifrMatch[1], {
+                        headers: { 'User-Agent': dsUa, 'Referer': 'https://tvarticles.org/' },
+                        timeout: 10000
+                    }, (r) => {
+                        let b = ''; r.on('data', c => b += c); r.on('end', () => resolve(b));
+                    }).on('error', reject);
+                });
+                const jm = flowHtml.match(/JuicyCodes\.Run\(([\s\S]*?)\);/);
+                if (!jm) return null;
+                const b64 = jm[1].replace(/["'\s+]/g, '');
+                const decoded = Buffer.from(b64, 'base64').toString('utf8');
+                const unpacked = unpackDeanEdwards(decoded);
+                const m3u8 = (unpacked.match(/https?:\/\/[^"'\s]+\.m3u8[^"'\s]*/i) || [])[0];
+                if (!m3u8) return null;
+                let finalUrl = m3u8;
+                if (host) {
+                    const isSecure = !host.includes('localhost') && !host.includes('127.0.0.1');
+                    const proto = isSecure ? 'https' : 'http';
+                    finalUrl = `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(m3u8)}&referer=${encodeURIComponent('https://flow.tvlogy.to/')}&ua=${encodeURIComponent(dsUa)}`;
+                }
+                return {
+                    name: `⚡ [In-App Player] DesiSerials HD Server ${idx + 1}`,
+                    title: `Full Episode • 720p Direct HLS`,
+                    url: finalUrl,
+                    behaviorHints: { notWebReady: false },
+                    isWebPlayable: true
+                };
+            } catch (e) {
+                return null;
+            }
+        });
+        const resolved = (await Promise.all(tasks)).filter(Boolean);
+        streams.push(...resolved);
+        return { streams };
+    } catch (e) {
+        console.error('DesiSerials stream error:', e.message);
+        return { streams: [] };
+    }
+}
+
+// ============================================================================
+// 📻 NATIVE RADIO INDIA FM (Verified 200 OK Hindi, Gujarati, Retro, News FM)
+// ============================================================================
+let cachedRadioIndia = null;
+let lastRadioIndiaFetch = 0;
+const nativeRadioStreamMap = new Map();
+
+function probeAudioStream(u, timeoutMs = 3500) {
+    return new Promise((resolve) => {
+        if (!u || !u.startsWith('https://')) return resolve(false);
+        const r = https.get(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: timeoutMs }, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                res.destroy();
+                return probeAudioStream(res.headers.location, timeoutMs).then(resolve);
+            }
+            const ct = (res.headers['content-type'] || '').toLowerCase();
+            const ok = res.statusCode === 200 && (ct.includes('audio') || ct.includes('mpegurl') || ct.includes('octet-stream') || ct.includes('ogg'));
+            res.destroy();
+            resolve(ok);
+        });
+        r.on('error', () => resolve(false));
+        r.on('timeout', () => { r.destroy(); resolve(false); });
+    });
+}
+
+async function getNativeRadioIndiaCatalog() {
+    const now = Date.now();
+    if (cachedRadioIndia && (now - lastRadioIndiaFetch < 1800000)) {
+        return cachedRadioIndia;
+    }
+    try {
+        const [inStations, gujStations] = await Promise.all([
+            fetchJson('https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/IN?limit=55&order=votes&reverse=true&hidebroken=true', {}, 10000).catch(() => []),
+            fetchJson('https://de1.api.radio-browser.info/json/stations/bylanguage/gujarati?limit=20&order=votes&reverse=true&hidebroken=true', {}, 8000).catch(() => [])
+        ]);
+        const combined = [...(Array.isArray(gujStations) ? gujStations : []), ...(Array.isArray(inStations) ? inStations : [])];
+        const seenUrls = new Set();
+        const candidates = [];
+        for (const s of combined) {
+            const u = (s.url_resolved || s.url || '').trim();
+            if (!u.startsWith('https://') || u.includes('zeno.fm') || seenUrls.has(u) || !s.name) continue;
+            seenUrls.add(u);
+            candidates.push({
+                name: s.name.trim(),
+                url: u,
+                logo: (s.favicon && s.favicon.startsWith('https://')) ? s.favicon : BRAND_LOGO,
+                lang: (s.language || 'Hindi / Indian').trim(),
+                tags: (s.tags || 'FM Radio').trim()
+            });
+        }
+        const checked = await Promise.all(candidates.slice(0, 24).map(async (st) => {
+            const ok = await probeAudioStream(st.url, 2500);
+            if (!ok) return null;
+            const hash = crypto.createHash('md5').update(st.url).digest('hex').slice(0, 12);
+            const id = `native:radio:${hash}`;
+            const item = {
+                id,
+                name: `📻 ${st.name}`,
+                type: 'tv',
+                poster: st.logo,
+                background: st.logo,
+                cat: 'RADIO',
+                url: st.url,
+                quality: 'FM Live',
+                description: `${st.name} • ${st.lang} • Live Verified Indian FM Radio`,
+                isWebPlayable: true
+            };
+            nativeRadioStreamMap.set(id, item);
+            return item;
+        }));
+        const verified = checked.filter(Boolean);
+        if (verified.length > 0) {
+            cachedRadioIndia = verified;
+            lastRadioIndiaFetch = now;
+        }
+        return verified.length > 0 ? verified : (cachedRadioIndia || []);
+    } catch (e) {
+        console.error('Radio India catalog error:', e.message);
+        return cachedRadioIndia || [];
+    }
+}
+
+async function getNativeRadioStream(radioId) {
+    let st = nativeRadioStreamMap.get(radioId);
+    if (!st) {
+        await getNativeRadioIndiaCatalog();
+        st = nativeRadioStreamMap.get(radioId);
+    }
+    if (!st || !st.url) return { streams: [] };
+    return {
+        streams: [{
+            name: `📻 [Live Radio] ${st.name.replace(/^📻\s*/, '')}`,
+            title: `${st.description} • Direct Audio Stream`,
+            url: st.url,
+            behaviorHints: { notWebReady: false },
+            isWebPlayable: true
+        }]
+    };
+}
+
+// ============================================================================
+// 🎧 NATIVE LIBRIVOX AUDIOBOOKS (Direct archive.org MP3 Chapter Streams)
+// ============================================================================
+let cachedAudiobooks = null;
+let lastAudiobooksFetch = 0;
+
+async function getNativeAudiobooksCatalog(searchQuery = '') {
+    const q = (searchQuery || '').trim();
+    const now = Date.now();
+    if (!q && cachedAudiobooks && (now - lastAudiobooksFetch < 3600000)) {
+        return cachedAudiobooks;
+    }
+    try {
+        const apiUrl = q
+            ? `https://librivox.org/api/feed/audiobooks/?format=json&title=^${encodeURIComponent(q)}&limit=25`
+            : 'https://librivox.org/api/feed/audiobooks/?format=json&limit=40&offset=0';
+        const data = await fetchJson(apiUrl, {}, 12000);
+        const books = Array.isArray(data?.books) ? data.books : [];
+        const items = books.filter(b => b && b.id && b.title).map(b => {
+            const author = Array.isArray(b.authors) && b.authors[0]
+                ? `${b.authors[0].first_name || ''} ${b.authors[0].last_name || ''}`.trim()
+                : 'LibriVox';
+            const iaSlug = (b.url_iarchive || '').split('/').filter(Boolean).pop();
+            const poster = iaSlug ? `https://archive.org/services/img/${iaSlug}` : 'https://librivox.org/images/librivox-logo.png';
+            return {
+                id: `native:ab:${b.id}`,
+                name: `🎧 ${b.title}`,
+                type: 'series',
+                poster,
+                background: poster,
+                cat: 'AUDIOBOOKS',
+                imdbRating: '9.0',
+                description: `${b.title} by ${author} • ${b.totaltime || 'Full Audiobook'} • Free MP3 Chapters`,
+                isWebPlayable: true
+            };
+        });
+        if (!q && items.length > 0) {
+            cachedAudiobooks = items;
+            lastAudiobooksFetch = now;
+        }
+        return items;
+    } catch (e) {
+        console.error('LibriVox catalog error:', e.message);
+        return cachedAudiobooks || [];
+    }
+}
+
+async function getNativeAudiobookMeta(bookId) {
+    try {
+        const data = await fetchJson(`https://librivox.org/api/feed/audiobooks/?format=json&id=${encodeURIComponent(bookId)}&extended=1`, {}, 12000);
+        const b = Array.isArray(data?.books) ? data.books[0] : null;
+        if (!b) return null;
+        const iaSlug = (b.url_iarchive || '').split('/').filter(Boolean).pop();
+        const poster = iaSlug ? `https://archive.org/services/img/${iaSlug}` : 'https://librivox.org/images/librivox-logo.png';
+        const sections = Array.isArray(b.sections) ? b.sections : [];
+        const videos = sections.filter(s => s && s.listen_url).map((s, idx) => ({
+            id: `native:abch:${bookId}:${encodeURIComponent(s.listen_url)}`,
+            title: s.title || `Chapter ${idx + 1}`,
+            season: 1,
+            episode: Number(s.section_number) || (idx + 1),
+            thumbnail: poster
+        }));
+        return {
+            id: `native:ab:${bookId}`,
+            type: 'series',
+            name: b.title,
+            poster,
+            background: poster,
+            description: (b.description || '').replace(/<[^>]+>/g, '').trim() || `${b.title} • LibriVox Audiobook`,
+            videos
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
 const CASTLE_CURATED_SERIES = [{"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS8xMDI2MjI0Mjc4OTcwMzIwNw==", "name": "Panchayat", "type": "series", "poster": "https://img1.fodcyy.com/image/cae47aafa442ab9d6f78541d4ab9a38a1f8e5edc.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Panchayat • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83ODQ3MTQzMjUyNTM1Mjk2", "name": "Mirzapur", "type": "series", "poster": "https://img1.fhxod.com/7d0be6c4-fbfe-4746-8324-4978b621a087.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Mirzapur • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85MjIzMTYxNDc5NzA0NTM0", "name": "The Family Man", "type": "series", "poster": "https://img1.fhxod.com/d8abc2fc-9386-477f-8ef2-2ec8ba0d022d.webp", "cat": "SERIES", "imdbRating": "8.6", "description": "The Family Man • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84ODQ2NjQyNjk2MzkxNjgw", "name": "Special OPS", "type": "series", "poster": "https://img1.bhcxy.com/45853c67-c80c-46fe-a9e6-064716457ca2.jpeg", "cat": "SERIES", "imdbRating": "8.6", "description": "Special OPS • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81NTkwMTA4MDIyNjUxOTA0", "name": "Sacred Games", "type": "series", "poster": "https://img1.bhcxy.com/film-movie-photo/e2f9f17524ef4decac90c6cfccbf8040.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Sacred Games • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81Njk5MzM2NTQxNzg5MTg0", "name": "Scam 1992 - The Harshad Mehta Story", "type": "series", "poster": "https://img1.bhcxy.com/image/4dc813cba366712f14529f18ca46a3c5.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Scam 1992 - The Harshad Mehta Story • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83OTM3MzcyODI1MTcyOTky", "name": "Farzi", "type": "series", "poster": "https://img1.fodcyy.com/image/fce2ce0a6aa3cbb6582556a1f907eb40.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Farzi • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS82ODk4NjIwNTkxMDQ4NzA0", "name": "Asur: Welcome to Your Dark Side", "type": "series", "poster": "https://img1.fhxod.com/image/b947a3f59734b1991b284d86ad21cbca228dca88.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Asur: Welcome to Your Dark Side • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85ODQ1NTAxMDE4MjUyOTA5", "name": "Gullak", "type": "series", "poster": "https://img1.fhxod.com/image/06b65b2d5cc59c3f95a5fb3125356242f0f2982d.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Gullak • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83ODIyMDk0MzcyODQxNDcy", "name": "Kota Factory", "type": "series", "poster": "https://img1.fhxod.com/09397378-9ae0-4736-8c9c-49d45efe72fd.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Kota Factory • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85NTk5MDc3OTkyMzc5MTA1", "name": "Aspirants", "type": "series", "poster": "https://img1.fhxod.com/4274a2a0-c2c5-4b89-816c-1d60dd0b8b8c.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Aspirants • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84MTAxNDM5MTY4OTQ2MTc2", "name": "Taaza Khabar", "type": "series", "poster": "https://img1.fhxod.com/68e929b7-5846-4c5e-918b-c6eceb3e855e.jfif", "cat": "SERIES", "imdbRating": "8.6", "description": "Taaza Khabar • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS82OTQzNTg5NTU1OTAzNDg4", "name": "Loki", "type": "series", "poster": "https://img1.fhxod.com/image/e4f6d043cb4395c8f273a8e272bae6e088e6b791.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Loki • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84NjkzMjMyMzk3NjQ5OTIw", "name": "Wednesday", "type": "series", "poster": "https://img1.fodcyy.com/image/0637ed23d6ac03ca0dfd87a0469d9171b51900b7.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Wednesday • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85NDI3MjM4OTA4ODExNjU3", "name": "The Boys", "type": "series", "poster": "https://img1.fhxod.com/image/9017d5902c8a2a02f7aeb180456cabbc02bce00c.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "The Boys • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84ODE5MzMxMDAwODE1NjE2", "name": "Stranger Things", "type": "series", "poster": "https://img1.fodcyy.com/image/5bbda328b46682363a3c940466d2e0617b53a2e0.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Stranger Things • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81NjU4MDk4MDk4MTU2NTQ0", "name": "Money Heist", "type": "series", "poster": "https://img1.fodcyy.com/image/0ac7e2779773ad917431254b26e41270.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Money Heist • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84NzI3Mjc0MTk3NDkwNjg4", "name": "Squid Game", "type": "series", "poster": "https://img1.fodcyy.com/image/9965fc61bd82704357e628fb62377e9acb07fb0a.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Squid Game • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}];
 
 let cachedWebSeriesCatalog = null;
@@ -1045,6 +1575,19 @@ async function getNativeWebSeriesCatalog() {
 
     const items = [...CASTLE_CURATED_SERIES];
     const seenSlugs = new Set(CASTLE_CURATED_SERIES.map(s => s.id));
+
+    try {
+        const castleLiveSeries = await getNativeCastleCatalog('', 'series');
+        if (Array.isArray(castleLiveSeries)) {
+            for (const s of castleLiveSeries) {
+                const nameKey = (s.name || '').toLowerCase().trim();
+                if (nameKey && !seenSlugs.has(s.id) && !items.some(x => (x.name || '').toLowerCase().trim() === nameKey)) {
+                    seenSlugs.add(s.id);
+                    items.push(s);
+                }
+            }
+        }
+    } catch (e) {}
 
     try {
         const domains = await getLiveDomains();
@@ -3483,8 +4026,9 @@ const server = http.createServer(async (req, res) => {
                     return;
                 }
 
-                const contentType = proxyRes.headers['content-type'] || '';
-                const isM3u8 = contentType.includes('mpegurl') || targetUrl.includes('.m3u8') || pathname.endsWith('.m3u8');
+                const contentType = (proxyRes.headers['content-type'] || '').toLowerCase();
+                const isVideoFile = contentType.includes('video/mp4') || contentType.includes('video/x-matroska') || contentType.includes('audio/') || targetUrl.toLowerCase().includes('.mp4') || targetUrl.toLowerCase().includes('.mp3');
+                const isM3u8 = !isVideoFile && (contentType.includes('mpegurl') || targetUrl.includes('.m3u8') || pathname.endsWith('.m3u8'));
 
                 if (isM3u8) {
                     let playlistData = '';
@@ -3681,6 +4225,48 @@ const server = http.createServer(async (req, res) => {
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 🍿 Native MovieBox MP4 Stream Resolver
+        if (rawId.startsWith('native:mb:') || rawId.startsWith('native:mbep:')) {
+            const result = await getNativeMovieBoxStreams(rawId, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 📺 Native Desi Serials HLS Stream Resolver
+        if (rawId.startsWith('native:dsep:')) {
+            const epEncoded = rawId.slice('native:dsep:'.length);
+            const result = await getNativeDesiSerialStreams(epEncoded, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 📻 Native Radio India FM Stream Resolver
+        if (rawId.startsWith('native:radio:')) {
+            const result = await getNativeRadioStream(rawId);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 🎧 Native LibriVox Audiobook Chapter MP3 Resolver
+        if (rawId.startsWith('native:abch:')) {
+            const parts = rawId.split(':');
+            const mp3Url = decodeURIComponent(parts.slice(3).join(':') || '');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({
+                streams: mp3Url ? [{
+                    name: '🎧 [Audiobook MP3] LibriVox Chapter',
+                    title: 'Direct Internet Archive MP3 • Instant Audio Play',
+                    url: mp3Url,
+                    behaviorHints: { notWebReady: false },
+                    isWebPlayable: true
+                }] : []
+            }));
             return;
         }
 
@@ -3996,8 +4582,40 @@ const server = http.createServer(async (req, res) => {
         }
         if (pathname.includes('cnc_CastleTV_') || pathname.includes('native_castle_')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
-            const typeFilter = pathname.includes('_series') ? 'series' : null;
+            // Strict Movies vs Series separation!
+            const typeFilter = pathname.includes('_series')
+                ? 'series'
+                : ((pathname.includes('/catalog/movie/') || pathname.includes('native_castle_movies') || pathname.includes('cnc_CastleTV_other')) && !searchQuery ? 'movie' : null);
             const metas = await getNativeCastleCatalog(searchQuery, typeFilter);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_moviebox_movies') || pathname.includes('native_moviebox_series')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const typeFilter = pathname.includes('_series') ? 'series' : 'movie';
+            const metas = await getNativeMovieBoxCatalog(typeFilter, searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_desiserials_series')) {
+            const rawMetas = await getNativeDesiSerialsCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_radio_india')) {
+            const rawMetas = await getNativeRadioIndiaCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_audiobooks')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNativeAudiobooksCatalog(searchQuery);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
             return;
@@ -4167,6 +4785,47 @@ const server = http.createServer(async (req, res) => {
                 res.end(JSON.stringify({ meta: meta || null }));
                 return;
             }
+        }
+        const decodedMetaPath = decodeURIComponent(pathname);
+        // 🍿 Native MovieBox Meta Resolver
+        if (decodedMetaPath.includes('native:mb:')) {
+            const afterMb = decodedMetaPath.slice('/meta/'.length);
+            const slashMb = afterMb.indexOf('/');
+            let idMb = slashMb !== -1 ? afterMb.slice(slashMb + 1) : '';
+            if (idMb.endsWith('.json')) idMb = idMb.slice(0, -5);
+            const meta = await getNativeMovieBoxMeta(idMb);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
+        // 📺 Native Desi Serials Meta Resolver
+        if (decodedMetaPath.includes('native:ds:')) {
+            const restDs = decodedMetaPath.split('native:ds:')[1].replace('.json', '');
+            const [chDs, slugDs] = restDs.split(':');
+            const meta = await getNativeDesiSerialMeta(chDs, slugDs);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
+        // 🎧 Native LibriVox Audiobook Meta Resolver
+        if (decodedMetaPath.includes('native:ab:')) {
+            const bookId = decodedMetaPath.split('native:ab:')[1].replace('.json', '');
+            const meta = await getNativeAudiobookMeta(bookId);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
+        // 📻 Native Radio India Meta Resolver
+        if (decodedMetaPath.includes('native:radio:')) {
+            const radioId = `native:radio:${decodedMetaPath.split('native:radio:')[1].replace('.json', '')}`;
+            let item = nativeRadioStreamMap.get(radioId);
+            if (!item) {
+                await getNativeRadioIndiaCatalog();
+                item = nativeRadioStreamMap.get(radioId);
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: item || null }));
+            return;
         }
         if (pathname.includes('native:hdhub:')) {
             const slug = pathname.split('native:hdhub:')[1].replace('.json', '');

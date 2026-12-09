@@ -854,11 +854,8 @@
             color: var(--text-muted);
         }
                 /* Clean OTT Layout: Hide brittle client-side category filter chips across all content pages */
-        #movies-chips,
-        #series-chips,
         #anime-chips,
         #sports-chips,
-        #livetv-chips,
         #gujarati-chips,
         #gujarati-vault-chips {
             display: none !important;
@@ -2461,15 +2458,13 @@
                 <div class="source-select-wrap">
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Source Engine:</span>
                     <select id="movies-source-select" class="source-select focusable" tabindex="0" onchange="changeMoviesSource(this.value)">
-                        <option value="cnc_CastleTV_other" selected>🏰 Castle Cinema (Instant In-Browser HLS • No VLC Required • 611 Titles)</option>
-                        <option value="ALL">🌐 All Cinema Engines (Castle + MoviesDrive + HDHub4u + VegaMovies • 2,000+ Titles)</option>
+                        <option value="cnc_CastleTV_other" selected>🏰 Castle Movies (Instant In-Browser HLS • Movies Only)</option>
+                        <option value="native_moviebox_movies">🍿 MovieBox Movies (Netflix / Prime / Bollywood • Direct MP4)</option>
+                        <option value="ALL">🌐 All Movie Engines (Castle + MovieBox + MoviesDrive + HDHub4u)</option>
                         <option value="native_moviesdrive_movies">💎 Native MoviesDrive (High-Speed Cloud R2 • Dual Audio & Gujarati)</option>
                         <option value="native_uhdmovies_movies">👑 Native UHDMovies 4K HDR (2160p HEVC Dual-Audio)</option>
                         <option value="native_hdhub4u_movies">💎 Native HDHub4u 4K (Ultra HD MKV • Multi-Audio)</option>
                         <option value="native_vegamovies_movies">🍿 Native VegaMovies 4K HDR (Blu-Ray MKV)</option>
-                        <option value="cnc_Rogmovies_other">🚀 RogMovies Cinema (Requires VLC / MX)</option>
-                        <option value="cnc_4KHDHUB_other">🚀 4K HDHUB Ultra (Requires VLC / MX)</option>
-                        <option value="cnc_Movies4u_other">🚀 Movies4U Extended (Requires VLC / MX)</option>
                     </select>
                 </div>
             </div>
@@ -2506,12 +2501,14 @@
                 <div class="source-select-wrap">
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Source Engine:</span>
                     <select id="series-source-select" class="source-select focusable" tabindex="0" onchange="changeSeriesSource(this.value)">
-                        <option value="native_web_series" selected>🏰 Castle Web Series (Instant In-Browser HLS • No VLC Required)</option>
-                        <option value="ALL">🌐 All Verified Series Engines (Castle HLS + HDHub4u 4K • 500+ Series)</option>
+                        <option value="native_web_series" selected>🏰 Castle Web Series (Instant In-Browser HLS • Series Only)</option>
+                        <option value="native_desiserials_series">📺 Desi Serials (StarPlus, Colors, Sony, Zee, SAB TV • Daily HD)</option>
+                        <option value="native_moviebox_series">🍿 MovieBox Web Series (Netflix / Prime / K-Drama • Direct MP4)</option>
+                        <option value="ALL">🌐 All Series Engines (Castle + MovieBox + Desi Serials + HDHub4u)</option>
                         <option value="cnc_HDHub4U_series">💎 HDHub4u 4K / 1080p Ultra HD (MKV Multi-Audio)</option>
-                        <option value="cnc_Rogmovies_series">🍿 RogMovies Web Series (VLC / MX)</option>
                         <option value="native_anikoto_series">⚔️ AniKoto Multi-Audio Anime Hub</option>
-                        <option value="cnc_Toonix_other">🌟 Toonix (1,630+ Anime & Toons)</option>
+                        <option value="cnc_Toonix_other">🌟 Toonix (Anime & Hindi Cartoons)</option>
+                        <option value="native_audiobooks">🎧 LibriVox Free Audiobooks (MP3 Chapters)</option>
                     </select>
                 </div>
             </div>
@@ -2628,9 +2625,9 @@
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Network:</span>
                     <select id="livetv-source-select" class="source-select focusable" tabindex="0" onchange="changeLiveTVSource(this.value)">
                         <option value="VERIFIED">⚡ Verified 24/7 National Feeds</option>
-                        <option value="cnc_JIOTVPlusIND3_tv">📺 JIOTV+ Network (1,177 Channels)</option>
-                        <option value="cnc_JIOTVIND_tv">📺 JIO TV National (1,104 Channels)</option>
-                                                <option value="cnc_SUNNXT_SKTechProvider_tv">📺 SUN NXT Regional (33 Channels)</option>
+                        <option value="cnc_JIOTVPlusIND3_tv">📺 Indian Live TV & JioTV+ (880+ Channels • 21 Gujarati)</option>
+                        <option value="native_radio_india">📻 Radio India FM (Verified Live Hindi & Gujarati FM)</option>
+                        <option value="native_audiobooks">🎧 Free Audiobooks (LibriVox MP3 Chapters)</option>
                     </select>
                 </div>
             </div>
@@ -2642,6 +2639,7 @@
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('NEWS', this)">📰 News HD</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('MUSIC', this)">🎵 Music Hits</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('GUJARATI', this)">🦁 Gujarati Channels</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('RADIO', this)">📻 Radio India FM</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('DEVOTIONAL', this)">🕉️ Devotional</button>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px;">
@@ -3900,14 +3898,10 @@
                 let targets = sourceId === 'ALL'
                     ? [
                         { type: 'movie', id: 'cnc_CastleTV_other' },
+                        { type: 'movie', id: 'native_moviebox_movies' },
                         { type: 'movie', id: 'native_moviesdrive_movies' },
-                        { type: 'movie', id: 'native_uhdmovies_movies' },
                         { type: 'movie', id: 'native_hdhub4u_movies' },
-                        { type: 'movie', id: 'native_vegamovies_movies' },
-                        { type: 'other', id: 'cnc_4KHDHUB_other' },
-                        { type: 'other', id: 'cnc_Rogmovies_other' },
-                        { type: 'other', id: 'cnc_VegaMovies_other' },
-                        { type: 'other', id: 'cnc_HDHub4U_other' }
+                        { type: 'movie', id: 'native_vegamovies_movies' }
                       ]
                     : [{ type: (sourceId.includes('other') ? 'other' : 'movie'), id: sourceId }];
                 allLoadedMovies = [];
@@ -3933,10 +3927,11 @@
                 const seen = new Set();
                 allLoadedMovies = allLoadedMovies.filter(m => {
                     if (!m || !m.id || seen.has(m.id)) return false;
+                    if (m.type === 'series') return false;
                     seen.add(m.id);
                     return true;
                 });
-                document.getElementById('movies-count-badge').innerText = `${allLoadedMovies.length} Titles Found`;
+                document.getElementById('movies-count-badge').innerText = `${allLoadedMovies.length} Movies Found`;
                 renderMoviesGrid(allLoadedMovies);
                 // Auto-harvest Gujarati movies from cloud catalogs
                 harvestGujaratiFromCloud();
@@ -4064,25 +4059,38 @@
                             })
                             .catch(() => [])
                     ];
+                } else if (sourceId === 'native_desiserials_series') {
+                    fetchPromises = [
+                        fetch(`${API_BASE}/catalog/series/native_desiserials_series.json`)
+                            .then(r => r.json())
+                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
+                            .catch(() => [])
+                    ];
+                } else if (sourceId === 'native_moviebox_series') {
+                    fetchPromises = [
+                        fetch(`${API_BASE}/catalog/series/native_moviebox_series.json`)
+                            .then(r => r.json())
+                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
+                            .catch(() => [])
+                    ];
+                } else if (sourceId === 'native_audiobooks') {
+                    fetchPromises = [
+                        fetch(`${API_BASE}/catalog/series/native_audiobooks.json`)
+                            .then(r => r.json())
+                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
+                            .catch(() => [])
+                    ];
                 } else if (sourceId === 'ALL') {
                     fetchPromises = [
                         fetch(`${API_BASE}/catalog/series/native_web_series.json`)
                             .then(r => r.json())
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => []),
-                        fetch(`${API_BASE}/catalog/other/cnc_HDHub4U_other/search=series.json`)
+                        fetch(`${API_BASE}/catalog/series/native_moviebox_series.json`)
                             .then(r => r.json())
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => []),
-                        fetch(`${API_BASE}/catalog/other/cnc_Rogmovies_other/search=series.json`)
-                            .then(r => r.json())
-                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
-                            .catch(() => []),
-                        fetch(`${API_BASE}/catalog/other/cnc_HDHub4U_other/search=season.json`)
-                            .then(r => r.json())
-                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
-                            .catch(() => []),
-                        fetch(`${API_BASE}/catalog/other/cnc_Rogmovies_other/search=season.json`)
+                        fetch(`${API_BASE}/catalog/series/native_desiserials_series.json`)
                             .then(r => r.json())
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => []),
@@ -4136,7 +4144,7 @@
                 });
                 const seen = new Set();
                 allLoadedSeries = allLoadedSeries.filter(s => {
-                    if (!s || !s.id || seen.has(s.id)) return false;
+                    if (!s || !s.id || s.type === 'movie' || seen.has(s.id)) return false;
                     seen.add(s.id);
                     return true;
                 });
@@ -4430,7 +4438,9 @@
                     </div>
                 `;
                 card.onclick = () => {
-                    if (c.url) {
+                    if (c.id && (c.id.startsWith('native:ab:') || c.type === 'series')) {
+                        openStreamPicker('series', c.id, c.name);
+                    } else if (c.url) {
                         launchCinemaPlayer(c.url, c.name, [{ name: 'Direct Stream', url: c.url }], 0);
                     } else {
                         openStreamPicker('tv', c.id, c.name);
@@ -4446,6 +4456,12 @@
             if (btn) {
                 document.querySelectorAll('#livetv-chips .chip-pill').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
+            }
+            if (cat === 'RADIO') {
+                const sel = document.getElementById('livetv-source-select');
+                if (sel) sel.value = 'native_radio_india';
+                loadLiveTVPage('native_radio_india');
+                return;
             }
             if (cat === 'ALL') {
                 renderLiveTVGrid(allLoadedChannels);
@@ -4754,7 +4770,7 @@
             const container = document.getElementById('stream-options-container');
             // Render episode selector for anime / series when ID supports colon episode schema
             let epSelectorHtml = '';
-            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
+            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('native:mb:') && !id.startsWith('native:mbep:') && !id.startsWith('native:ds:') && !id.startsWith('native:dsep:') && !id.startsWith('native:ab:') && !id.startsWith('native:abch:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
                 const parts = id.split(':');
                 let baseId = parts[0];
                 if (parts.length >= 3 && !isNaN(parts[parts.length - 1])) {
