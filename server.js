@@ -238,13 +238,19 @@ let cachedIptvSports = null;
 let lastIptvSportsFetch = 0;
 const nativeIptvStreamMap = new Map();
 
-function fetchTextSimple(targetUrl, timeoutMs = 10000, depth = 0) {
+function fetchTextSimple(targetUrl, timeoutMs = 10000, depth = 0, extraHeaders = {}) {
     return new Promise((resolve, reject) => {
         if (depth > 4) return reject(new Error('Too many redirects'));
         const parsed = url.parse(targetUrl);
         const client = parsed.protocol === 'https:' ? https : http;
         const req = client.get(targetUrl, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate',
+                ...extraHeaders
+            },
             timeout: timeoutMs
         }, (res) => {
             if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -1305,23 +1311,6 @@ async function getNativeDesiSerialsCatalog() {
         if (items.length > 0) {
             cachedDesiSerials = items;
             lastDesiSerialsFetch = now;
-            // Non-blocking background enrichment: fetch real show poster og:image for top 18 shows
-            Promise.all(items.slice(0, 18).map(async (it) => {
-                const [, , ch, sl] = it.id.split(':');
-                const cacheKey = `${ch}/${sl}`;
-                if (desiShowPosterCache.has(cacheKey)) return;
-                try {
-                    const pHtml = await fetchTextSimple(`${DESI_SERIALS_BASE}/watch-online/${ch}/${sl}/`, 6000);
-                    const og = (pHtml.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || [])[1];
-                    const firstEpImg = (pHtml.match(/https:\/\/www\.desi-serials\.to\/wp-content\/uploads\/202[3-9]\/[^"'\s]+\.(?:jpg|jpeg|png|webp)/i) || [])[0];
-                    const best = firstEpImg || og;
-                    if (best && !best.includes('logo1.jpg') && !best.includes('ds-fbshare.jpg')) {
-                        desiShowPosterCache.set(cacheKey, best);
-                        it.poster = best;
-                        it.background = best;
-                    }
-                } catch (e) {}
-            })).catch(() => {});
         }
         return items.length > 0 ? items : (cachedDesiSerials || []);
     } catch (e) {
@@ -1330,30 +1319,64 @@ async function getNativeDesiSerialsCatalog() {
     }
 }
 
+const desiSerialMetaCache = new Map();
+
 async function getNativeDesiSerialMeta(channel, slug) {
+    const cacheKey = `${channel}:${slug}`;
+    const cached = desiSerialMetaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 1800000)) return cached.meta;
+
+    const showUrl = `${DESI_SERIALS_BASE}/watch-online/${channel}/${slug}/`;
+    const fallbackPoster = DESI_SERIALS_CHANNEL_POSTERS[channel] || 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg';
+    const fallbackName = slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+
     try {
-        const showUrl = `${DESI_SERIALS_BASE}/watch-online/${channel}/${slug}/`;
-        const html = await fetchTextSimple(showUrl, 10000);
-        const ogImg = (html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || [])[1] || BRAND_LOGO;
-        const h1 = (html.match(/<h1[^>]*>([^<]+)<\/h1>/i) || [])[1] || slug.replace(/-/g, ' ');
-        const cleanShowName = h1.replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
-        const videos = [];
-        const epRegex = /<h2[^>]*>[\s\S]*?<a[^>]+href="(https:\/\/www\.desi-serials\.to\/([^"]+))"[^>]*>([^<]+)<\/a>/gi;
-        let m;
-        let idx = 1;
-        while ((m = epRegex.exec(html)) !== null && idx <= 30) {
-            const epPath = m[2].replace(/\/+$/, '');
-            const epTitle = m[3].replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
-            videos.push({
-                id: `native:dsep:${encodeURIComponent(epPath)}`,
-                title: epTitle,
-                season: 1,
-                episode: idx,
-                thumbnail: ogImg
-            });
-            idx++;
+        let html = '';
+        let videos = [];
+        let ogImg = fallbackPoster;
+        let cleanShowName = fallbackName;
+
+        try {
+            html = await fetchTextSimple(showUrl, 10000, 0, { Referer: `${DESI_SERIALS_BASE}/` });
+            ogImg = (html.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || [])[1] || fallbackPoster;
+            const h1 = (html.match(/<h1[^>]*>([^<]+)<\/h1>/i) || [])[1] || fallbackName;
+            cleanShowName = h1.replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
+            const epRegex = /<h2[^>]*>[\s\S]*?<a[^>]+href="(https:\/\/www\.desi-serials\.to\/([^"]+))"[^>]*>([^<]+)<\/a>/gi;
+            let m;
+            let idx = 1;
+            while ((m = epRegex.exec(html)) !== null && idx <= 30) {
+                const epPath = m[2].replace(/\/+$/, '');
+                const epTitle = m[3].replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
+                videos.push({
+                    id: `native:dsep:${encodeURIComponent(epPath)}`,
+                    title: epTitle,
+                    season: 1,
+                    episode: idx,
+                    thumbnail: ogImg
+                });
+                idx++;
+            }
+        } catch (e) {
+            // Fallback to WordPress RSS feed if HTML page was rate-limited
+            const rss = await fetchTextSimple(`${showUrl}feed/`, 10000, 0, { Referer: `${DESI_SERIALS_BASE}/` });
+            const itemRegex = /<item>[\s\S]*?<title>([^<]+)<\/title>[\s\S]*?<link>(https:\/\/www\.desi-serials\.to\/([^<]+))<\/link>/gi;
+            let m;
+            let idx = 1;
+            while ((m = itemRegex.exec(rss)) !== null && idx <= 20) {
+                const epTitle = m[1].replace(/&#038;/g, '&').replace(/&#8211;/g, '-').replace(/Watch Online/gi, '').trim();
+                const epPath = m[3].replace(/\/+$/, '');
+                videos.push({
+                    id: `native:dsep:${encodeURIComponent(epPath)}`,
+                    title: epTitle,
+                    season: 1,
+                    episode: idx,
+                    thumbnail: ogImg
+                });
+                idx++;
+            }
         }
-        return {
+
+        const meta = {
             id: `native:ds:${channel}:${slug}`,
             type: 'series',
             name: cleanShowName,
@@ -1363,6 +1386,10 @@ async function getNativeDesiSerialMeta(channel, slug) {
             description: `${cleanShowName} • Daily HD Episodes (Direct In-App HLS)`,
             videos
         };
+        if (videos.length > 0) {
+            desiSerialMetaCache.set(cacheKey, { meta, ts: Date.now() });
+        }
+        return meta;
     } catch (e) {
         console.error('DesiSerials meta error:', e.message);
         return null;
@@ -4284,16 +4311,32 @@ const server = http.createServer(async (req, res) => {
             if (latestEp && latestEp.id.startsWith('native:dsep:')) {
                 const epEncoded = latestEp.id.slice('native:dsep:'.length);
                 const result = await getNativeDesiSerialStreams(epEncoded, host);
-                if (result && Array.isArray(result.streams)) {
+                if (result && Array.isArray(result.streams) && result.streams.length > 0) {
                     result.streams = result.streams.map(s => ({
                         ...s,
                         title: `${latestEp.title} • 720p Direct HLS`
                     }));
+                    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify(result));
+                    return;
                 }
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify(result));
-                return;
             }
+            // Fallback: search Castle Native for the show name if DesiSerials episode host was unreachable
+            try {
+                const showName = slugDs.replace(/-/g, ' ');
+                const castleMatches = await getNativeCastleCatalog(showName, 'series');
+                if (castleMatches && castleMatches[0]) {
+                    const cParsed = parseCastleId(castleMatches[0].id);
+                    if (cParsed) {
+                        const cRes = await getNativeCastleStreams(cParsed.movieId, null);
+                        if (cRes && cRes.streams && cRes.streams.length > 0) {
+                            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                            res.end(JSON.stringify(cRes));
+                            return;
+                        }
+                    }
+                }
+            } catch (e) {}
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ streams: [] }));
             return;
