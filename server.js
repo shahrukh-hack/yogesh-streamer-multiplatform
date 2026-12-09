@@ -356,6 +356,35 @@ async function getNativeIptvIndiaChannels() {
     }
 }
 
+function probeHlsStream(targetUrl, timeoutMs = 4000) {
+    return new Promise((resolve) => {
+        if (!targetUrl || !targetUrl.startsWith('https://')) return resolve({ ok: false, cors: false });
+        const req = https.get(targetUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            timeout: timeoutMs
+        }, (res) => {
+            if (res.statusCode !== 200) {
+                res.resume();
+                return resolve({ ok: false, cors: false });
+            }
+            const acao = (res.headers['access-control-allow-origin'] || '').trim();
+            const hasCors = acao === '*' || acao.length > 0;
+            let body = '';
+            res.on('data', chunk => {
+                body += chunk.toString('utf8');
+                if (body.length > 512) {
+                    res.destroy();
+                }
+            });
+            res.on('end', () => resolve({ ok: body.includes('#EXTM3U'), cors: hasCors }));
+            res.on('close', () => resolve({ ok: body.includes('#EXTM3U'), cors: hasCors }));
+            res.on('error', () => resolve({ ok: body.includes('#EXTM3U'), cors: hasCors }));
+        });
+        req.on('error', () => resolve({ ok: false, cors: false }));
+        req.on('timeout', () => { req.destroy(); resolve({ ok: false, cors: false }); });
+    });
+}
+
 async function getNativeIptvSportsChannels() {
     const now = Date.now();
     if (cachedIptvSports && (now - lastIptvSportsFetch < 1800000)) {
@@ -363,12 +392,33 @@ async function getNativeIptvSportsChannels() {
     }
     try {
         const spM3u = await fetchTextSimple(IPTV_SPORTS_M3U_URL, 10000).catch(() => '');
-        const list = parseM3uPlaylist(spM3u, 'sp', 'SPORTS');
-        if (list.length > 0) {
-            cachedIptvSports = list;
+        const rawList = parseM3uPlaylist(spM3u, 'sp', 'SPORTS')
+            .filter(ch => ch.url && ch.url.startsWith('https://') && ch.url.toLowerCase().includes('.m3u8'));
+
+        // Prioritize Cricket, Indian Sports, and major global sports networks
+        const priorityRegex = /cricket|dd sports|star sports|sony ten|willow|bein|espn|fox sports|sky sports|fifa|red bull|tennis|golf|racing|motorsport|football|soccer|sports/i;
+        rawList.sort((a, b) => {
+            const pA = /cricket|dd sports/i.test(a.name) ? 2 : (priorityRegex.test(a.name) ? 1 : 0);
+            const pB = /cricket|dd sports/i.test(b.name) ? 2 : (priorityRegex.test(b.name) ? 1 : 0);
+            return pB - pA;
+        });
+
+        // Probe top 65 HTTPS .m3u8 channels concurrently so ONLY 100% live working streams appear in browser!
+        const candidates = rawList.slice(0, 65);
+        const checked = await Promise.all(candidates.map(async (ch) => {
+            const probe = await probeHlsStream(ch.url, 3800);
+            if (!probe.ok) return null;
+            ch.needsProxy = !probe.cors;
+            nativeIptvStreamMap.set(ch.id, ch);
+            return ch;
+        }));
+
+        const verified = checked.filter(Boolean);
+        if (verified.length > 0) {
+            cachedIptvSports = verified;
             lastIptvSportsFetch = now;
         }
-        return list.length > 0 ? list : (cachedIptvSports || []);
+        return verified.length > 0 ? verified : (cachedIptvSports || []);
     } catch (e) {
         return cachedIptvSports || [];
     }
@@ -382,7 +432,7 @@ async function getNativeIptvStream(channelId, host = '') {
     }
     if (!ch || !ch.url) return { streams: [] };
     let finalUrl = ch.url;
-    if (host && (finalUrl.startsWith('http://') || ch.referer)) {
+    if (host && (finalUrl.startsWith('http://') || ch.referer || ch.needsProxy)) {
         const isSecure = !host.includes('localhost') && !host.includes('127.0.0.1');
         const proto = isSecure ? 'https' : 'http';
         let proxyUrl = `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(finalUrl)}`;
@@ -393,7 +443,7 @@ async function getNativeIptvStream(channelId, host = '') {
     return {
         streams: [{
             name: `⚡ [In-App Player] ${ch.name}`,
-            title: `${ch.name} • ${ch.cat} • Direct Native Live Feed`,
+            title: `${ch.name} • ${ch.cat} • Verified Live HLS`,
             url: finalUrl,
             behaviorHints: { notWebReady: false },
             isWebPlayable: true
@@ -512,47 +562,17 @@ async function getLiveDomains() {
 async function getNativeSportsCatalog() {
     const results = [];
     try {
-        const raw = await fetchJson(FANCODE_API_URL);
-        const matches = raw.matches || raw.liveMatches || [];
-        const fcItems = matches.filter(m => m && m.match_id).map(m => {
-            const isLive = String(m.status || '').toUpperCase() === 'LIVE';
-            const title = m.title || 'Live Match';
-            const category = m.category || 'Sports';
-            const poster = m.image || BRAND_LOGO;
-            const tournament = m.tournament || 'Live Tournament';
-            const teams = Array.isArray(m.team) ? m.team.map(t => t.name).join(' vs ') : title;
-            return {
-                id: `native:fc:${m.match_id}`,
-                name: `${isLive ? '🔴 LIVE: ' : '⚡ '}${title} (${category})`,
-                type: 'tv',
-                poster: poster,
-                background: poster,
-                cat: 'SPORTS',
-                isLive,
-                description: `🏆 ${tournament} | ${teams} | Direct Native HLS Stream`
-            };
-        });
-        fcItems.sort((a, b) => (b.isLive ? 1 : 0) - (a.isLive ? 1 : 0));
-        results.push(...fcItems);
-    } catch(err) {
-        console.error('Error fetching native FanCode sports catalog:', err.message);
-    }
-
-    try {
         const spChannels = await getNativeIptvSportsChannels();
         if (Array.isArray(spChannels)) {
-            // Prioritize Cricket / Major Sports channels at top of 24/7 channels
-            const sorted = [...spChannels].sort((a, b) => {
-                const isMajor = (n) => /cricket|star sports|sony ten|willow|sky sports|espn|ptv sports|a sports|beinsports|fox sports|ten sports|tnt sports|dazn/i.test(n || '') ? 1 : 0;
-                return isMajor(b.name) - isMajor(a.name);
-            });
-            results.push(...sorted.slice(0, 120).map(ch => ({
+            results.push(...spChannels.map(ch => ({
                 ...ch,
-                name: `🔴 LIVE TV: ${ch.name}`
+                name: `🔴 LIVE: ${ch.name}`,
+                description: `🏆 Verified Live Sports HLS • ${ch.name}`
             })));
         }
-    } catch (e) {}
-
+    } catch (e) {
+        console.error('Error fetching native verified sports catalog:', e.message);
+    }
     return results;
 }
 
