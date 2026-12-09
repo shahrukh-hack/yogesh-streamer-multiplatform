@@ -3967,7 +3967,7 @@
                 const card = document.createElement('div');
                 card.className = 'poster-card focusable';
                 card.tabIndex = 0;
-                const isCastle = (item.id || '').startsWith('cnc:Q2FzdGxlVFY') || (item.id || '').includes('CastleTV') || (item.sourceEngine || '').includes('CastleTV') || item.isWebPlayable;
+                const isCastle = (item.id || '').startsWith('cnc:Q2FzdGxlVFY') || (item.id || '').startsWith('native:castle:') || (item.id || '').includes('CastleTV') || (item.sourceEngine || '').includes('CastleTV') || item.isWebPlayable;
                 card.innerHTML = `
                     <div class="poster-image-box">
                         <div class="card-badges">
@@ -4060,7 +4060,7 @@
                             .then(r => r.json())
                             .then(d => {
                                 const list = Array.isArray(d?.metas) ? d.metas : [];
-                                return list.filter(m => m.id && m.id.startsWith('cnc:Q2FzdGxlVFY'));
+                                return list.filter(m => m.id && (m.id.startsWith('cnc:Q2FzdGxlVFY') || m.id.startsWith('native:castle:')));
                             })
                             .catch(() => [])
                     ];
@@ -4169,7 +4169,7 @@
                 const card = document.createElement('div');
                 card.className = 'poster-card focusable';
                 card.tabIndex = 0;
-                const isCastle = (item.id || '').startsWith('cnc:Q2FzdGxlVFY') || (item.sourceEngine || '').includes('Castle') || item.isWebPlayable;
+                const isCastle = (item.id || '').startsWith('cnc:Q2FzdGxlVFY') || (item.id || '').startsWith('native:castle:') || (item.sourceEngine || '').includes('Castle') || item.isWebPlayable;
                 card.innerHTML = `
                     <div class="poster-image-box">
                         <div class="card-badges">
@@ -4754,7 +4754,7 @@
             const container = document.getElementById('stream-options-container');
             // Render episode selector for anime / series when ID supports colon episode schema
             let epSelectorHtml = '';
-            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
+            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
                 const parts = id.split(':');
                 let baseId = parts[0];
                 if (parts.length >= 3 && !isNaN(parts[parts.length - 1])) {
@@ -6179,7 +6179,7 @@
             } else if (val === 'CASTLE') {
                 const filtered = allLoadedGujarati.filter(item => {
                     const id = item.id || '';
-                    return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY');
+                    return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
                 });
                 renderGujaratiGrid(filtered, true);
             } else if (val === 'HDHUB') {

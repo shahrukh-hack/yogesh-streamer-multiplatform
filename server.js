@@ -423,6 +423,383 @@ function unpackDeanEdwards(packed) {
 }
 
 
+// ============================================================================
+// 🏰 NATIVE IN-HOUSE CASTLE CINEMA & WEB SERIES SCRAPER (Zero CNCVerse Dependency)
+// Direct AES-128-CBC client for api.hlowb.com (Catalog, Search, Meta, Multi-Season, HLS)
+// ============================================================================
+const CASTLE_API_BASE = 'https://api.hlowb.com';
+const CASTLE_KEY_SUFFIX = 'T!BgJB';
+const CASTLE_APK_SIGN = 'ED0955EB04E67A1D9F3305B95454FED485261475';
+
+let cachedCastleAesKey = null;
+let lastCastleKeyFetch = 0;
+let cachedCastleCatalog = null;
+let lastCastleCatalogFetch = 0;
+
+function castleHttpRequest(method, apiPath, bodyStr = null, timeoutMs = 12000) {
+    return new Promise((resolve, reject) => {
+        const headers = {
+            'User-Agent': 'okhttp/4.9.3',
+            'Accept': 'application/json'
+        };
+        if (bodyStr) {
+            headers['Content-Type'] = 'application/json; charset=utf-8';
+            headers['Content-Length'] = Buffer.byteLength(bodyStr);
+        }
+        const req = https.request(`${CASTLE_API_BASE}${apiPath}`, { method, headers, timeout: timeoutMs }, (res) => {
+            let data = '';
+            res.on('data', c => data += c);
+            res.on('end', () => resolve({ status: res.statusCode, body: data }));
+        });
+        req.on('error', reject);
+        req.on('timeout', () => {
+            req.destroy();
+            reject(new Error(`Castle API timeout on ${apiPath}`));
+        });
+        if (bodyStr) req.write(bodyStr);
+        req.end();
+    });
+}
+
+async function getCastleAesKey(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedCastleAesKey && (now - lastCastleKeyFetch < 900000)) {
+        return cachedCastleAesKey;
+    }
+    const res = await castleHttpRequest('GET', '/v0.1/system/getSecurityKey/1?channel=IndiaA&clientType=1&lang=en-US', null, 10000);
+    const parsed = JSON.parse(res.body);
+    if (!parsed || !parsed.data) throw new Error('Castle getSecurityKey returned empty data');
+    const raw = Buffer.concat([Buffer.from(parsed.data, 'base64'), Buffer.from(CASTLE_KEY_SUFFIX, 'ascii')]);
+    cachedCastleAesKey = raw.length < 16 ? Buffer.concat([raw, Buffer.alloc(16 - raw.length)]) : raw.subarray(0, 16);
+    lastCastleKeyFetch = now;
+    return cachedCastleAesKey;
+}
+
+function decryptCastlePayload(bodyStr, key) {
+    const trimmed = (bodyStr || '').trim();
+    if (!trimmed) return null;
+    let enc = trimmed;
+    if (trimmed.startsWith('{')) {
+        const parsed = JSON.parse(trimmed);
+        if (typeof parsed.data === 'string' && parsed.data.length > 16) {
+            enc = parsed.data;
+        } else {
+            return parsed;
+        }
+    }
+    const decipher = crypto.createDecipheriv('aes-128-cbc', key, key);
+    let out = decipher.update(Buffer.from(enc, 'base64'));
+    out = Buffer.concat([out, decipher.final()]).toString('utf8');
+    // Preserve 64-bit Castle IDs (> Number.MAX_SAFE_INTEGER) as exact strings before JSON.parse
+    const safeJson = out.replace(/("(?:id|movieId|redirectId|episodeId|languageId)"\s*:\s*)(\d{15,})/g, '$1"$2"');
+    return JSON.parse(safeJson);
+}
+
+async function castleApiCall(method, apiPath, bodyStr = null) {
+    let key = await getCastleAesKey(false);
+    const res = await castleHttpRequest(method, apiPath, bodyStr, 12000);
+    try {
+        return decryptCastlePayload(res.body, key);
+    } catch (e) {
+        // Retry once with a fresh security key in case key rotated
+        key = await getCastleAesKey(true);
+        const res2 = await castleHttpRequest(method, apiPath, bodyStr, 12000);
+        return decryptCastlePayload(res2.body, key);
+    }
+}
+
+function parseCastleId(rawId) {
+    if (!rawId) return null;
+    if (rawId.startsWith('native:castle:')) {
+        const rest = rawId.slice('native:castle:'.length);
+        const parts = rest.split(':');
+        return { movieId: parts[0], episodeId: parts[1] || null };
+    }
+    if (rawId.startsWith('cnc:Q2FzdGxlVFY')) {
+        // Legacy format: cnc:<base64("CastleTV::https://api.hlowb.com/<movieId>")>[:<epId> or :<season>:<ep>]
+        const segs = rawId.split(':');
+        const b64 = segs[1] || '';
+        try {
+            const decoded = Buffer.from(b64, 'base64').toString('utf8');
+            const m = decoded.match(/(\d{10,})/);
+            if (m) {
+                let episodeId = null;
+                if (segs.length === 3 && /^\d{10,}$/.test(segs[2])) {
+                    episodeId = segs[2];
+                }
+                return { movieId: m[1], episodeId };
+            }
+        } catch (e) {}
+    }
+    return null;
+}
+
+async function getNativeCastleCatalog(searchQuery = '', typeFilter = null) {
+    const q = (searchQuery || '').trim();
+    if (q) {
+        try {
+            const resp = await castleApiCall(
+                'GET',
+                `/film-api/v1.1.0/movie/searchByKeyword?channel=IndiaA&clientType=1&clientType=1&keyword=${encodeURIComponent(q)}&lang=en-US&mode=1&packageName=com.external.castle&page=1&size=30`
+            );
+            const rows = Array.isArray(resp?.data?.rows) ? resp.data.rows : [];
+            const results = [];
+            const seen = new Set();
+            for (const item of rows) {
+                const mid = String(item.id || item.redirectId || '');
+                if (!mid || seen.has(mid) || !item.title) continue;
+                seen.add(mid);
+                const isSeries = item.movieType === 1 || (item.movieTypeName || '').toLowerCase().includes('tv');
+                const itemType = isSeries ? 'series' : 'movie';
+                if (typeFilter && typeFilter !== itemType) continue;
+                const poster = item.coverVerticalImage || item.coverImage || item.coverHorizontalImage || '';
+                results.push({
+                    id: `native:castle:${mid}`,
+                    name: item.title,
+                    type: itemType,
+                    poster,
+                    background: item.coverHorizontalImage || poster,
+                    imdbRating: item.score ? String(item.score) : '8.2',
+                    description: `${item.title} • Castle TV In-App Web Play (No VLC Required)`,
+                    cat: isSeries ? 'SERIES' : 'MOVIES',
+                    isWebPlayable: true
+                });
+            }
+            return results;
+        } catch (err) {
+            console.error('Native Castle search error:', err.message);
+            return [];
+        }
+    }
+
+    const now = Date.now();
+    if (cachedCastleCatalog && (now - lastCastleCatalogFetch < 900000)) {
+        return typeFilter ? cachedCastleCatalog.filter(m => m.type === typeFilter) : cachedCastleCatalog;
+    }
+
+    try {
+        const pagePromises = [1, 2, 3, 4].map(page =>
+            castleApiCall(
+                'GET',
+                `/film-api/v0.1/category/home?channel=IndiaA&clientType=1&clientType=1&lang=en-US&locationId=1001&mode=1&packageName=com.external.castle&page=${page}&size=17`
+            ).catch(() => null)
+        );
+        const pages = await Promise.all(pagePromises);
+        const items = [];
+        const seen = new Set();
+
+        for (const p of pages) {
+            const rows = Array.isArray(p?.data?.rows) ? p.data.rows : [];
+            for (const row of rows) {
+                const rowName = (row.name || '').toLowerCase();
+                if (rowName.includes('upcoming')) continue;
+                const contents = Array.isArray(row.contents) ? row.contents : [];
+                for (const c of contents) {
+                    const mid = String(c.redirectId || c.id || '');
+                    if (!mid || mid === '0' || seen.has(mid) || !c.title || !c.coverImage) continue;
+                    seen.add(mid);
+                    const isSeries = c.movieType === 1;
+                    const langs = Array.isArray(c.languages) && c.languages.length ? ` [${c.languages.slice(0, 3).join(', ')}]` : '';
+                    items.push({
+                        id: `native:castle:${mid}`,
+                        name: c.title,
+                        type: isSeries ? 'series' : 'movie',
+                        poster: c.coverImage,
+                        background: c.coverImage,
+                        imdbRating: c.score ? String(c.score) : '8.3',
+                        description: `${c.title}${langs} • Castle TV In-App Web Play (No VLC Required)`,
+                        cat: isSeries ? 'SERIES' : 'MOVIES',
+                        isWebPlayable: true
+                    });
+                }
+            }
+        }
+
+        if (items.length > 0) {
+            cachedCastleCatalog = items;
+            lastCastleCatalogFetch = now;
+        }
+        const finalItems = items.length > 0 ? items : (cachedCastleCatalog || []);
+        return typeFilter ? finalItems.filter(m => m.type === typeFilter) : finalItems;
+    } catch (err) {
+        console.error('Native Castle catalog error:', err.message);
+        const fallback = cachedCastleCatalog || [];
+        return typeFilter ? fallback.filter(m => m.type === typeFilter) : fallback;
+    }
+}
+
+async function getNativeCastleMeta(movieId, requestedType = 'movie') {
+    try {
+        const resp = await castleApiCall(
+            'GET',
+            `/film-api/v1.9.9/movie?channel=IndiaA&clientType=1&clientType=1&lang=en-US&movieId=${encodeURIComponent(movieId)}&packageName=com.external.castle`
+        );
+        const det = resp?.data;
+        if (!det || !det.title) return null;
+
+        const poster = det.coverVerticalImage || det.coverImage || det.coverHorizontalImage || '';
+        const background = det.coverHorizontalImage || poster;
+        const seasons = Array.isArray(det.seasons) ? det.seasons : [];
+        const baseEpisodes = Array.isArray(det.episodes) ? det.episodes : [];
+        const isSeries = det.movieType === 1 || seasons.length > 1 || baseEpisodes.length > 1;
+
+        let videos = [];
+        if (isSeries) {
+            if (seasons.length > 1) {
+                const seasonTasks = seasons.slice(0, 12).map(async (s) => {
+                    const sMid = String(s.movieId || movieId);
+                    const sNum = s.number || 1;
+                    if (sMid === String(movieId)) {
+                        return baseEpisodes.map((ep, idx) => ({
+                            id: `native:castle:${sMid}:${ep.id}`,
+                            title: ep.title || `Episode ${ep.number || idx + 1}`,
+                            season: sNum,
+                            episode: ep.number || idx + 1,
+                            thumbnail: ep.coverImage || poster
+                        }));
+                    }
+                    try {
+                        const sResp = await castleApiCall(
+                            'GET',
+                            `/film-api/v1.9.9/movie?channel=IndiaA&clientType=1&clientType=1&lang=en-US&movieId=${encodeURIComponent(sMid)}&packageName=com.external.castle`
+                        );
+                        const sEps = Array.isArray(sResp?.data?.episodes) ? sResp.data.episodes : [];
+                        return sEps.map((ep, idx) => ({
+                            id: `native:castle:${sMid}:${ep.id}`,
+                            title: ep.title || `Episode ${ep.number || idx + 1}`,
+                            season: sNum,
+                            episode: ep.number || idx + 1,
+                            thumbnail: ep.coverImage || poster
+                        }));
+                    } catch (e) {
+                        return [];
+                    }
+                });
+                const seasonLists = await Promise.all(seasonTasks);
+                videos = seasonLists.flat();
+            } else {
+                videos = baseEpisodes.map((ep, idx) => ({
+                    id: `native:castle:${movieId}:${ep.id}`,
+                    title: ep.title || `Episode ${ep.number || idx + 1}`,
+                    season: 1,
+                    episode: ep.number || idx + 1,
+                    thumbnail: ep.coverImage || poster
+                }));
+            }
+        }
+
+        return {
+            id: `native:castle:${movieId}`,
+            type: isSeries ? 'series' : (requestedType === 'other' ? 'movie' : requestedType),
+            name: det.title,
+            poster,
+            background,
+            imdbRating: det.score ? String(det.score) : '8.4',
+            releaseInfo: det.publishTime ? String(new Date(Number(det.publishTime)).getFullYear()) : '',
+            description: det.briefIntroduction || `${det.title} • Castle TV In-App Web Play`,
+            genres: Array.isArray(det.tags) ? det.tags.map(t => t.name || t).filter(Boolean) : [],
+            videos: videos.length > 0 ? videos : undefined
+        };
+    } catch (err) {
+        console.error(`Native Castle meta error (${movieId}):`, err.message);
+        return null;
+    }
+}
+
+async function getNativeCastleStreams(movieId, episodeId = null) {
+    try {
+        const detResp = await castleApiCall(
+            'GET',
+            `/film-api/v1.9.9/movie?channel=IndiaA&clientType=1&clientType=1&lang=en-US&movieId=${encodeURIComponent(movieId)}&packageName=com.external.castle`
+        );
+        const det = detResp?.data;
+        const episodes = Array.isArray(det?.episodes) ? det.episodes : [];
+        let targetEp = episodeId ? episodes.find(e => String(e.id) === String(episodeId)) : episodes[0];
+        if (!targetEp && episodes.length > 0) targetEp = episodes[0];
+
+        const epId = String(episodeId || targetEp?.id || '');
+        if (!epId) return { streams: [] };
+
+        const epTitle = targetEp?.title || det?.title || 'Castle Stream';
+        const trackLangs = Array.isArray(targetEp?.tracks)
+            ? targetEp.tracks.map(t => t.languageName).filter(Boolean)
+            : [];
+        const langLabel = trackLangs.length > 0 ? trackLangs.join(' / ') : 'Multi-Audio';
+
+        const baseSubs = Array.isArray(targetEp?.subtitles)
+            ? targetEp.subtitles.filter(s => s && s.url).map((s, idx) => ({
+                id: `castle-sub-${idx}`,
+                lang: s.title || s.abbreviate || 'English',
+                url: s.url
+            }))
+            : [];
+
+        const resTargets = [
+            { code: '3', label: 'FHD 1080P' },
+            { code: '2', label: 'HD 720P' },
+            { code: '1', label: 'SD 480P' }
+        ];
+
+        const streamTasks = resTargets.map(async (rt) => {
+            try {
+                const payload = JSON.stringify({
+                    mode: '1',
+                    appMarket: 'GuanWang',
+                    clientType: '1',
+                    woolUser: 'false',
+                    apkSignKey: CASTLE_APK_SIGN,
+                    androidVersion: '13',
+                    movieId: String(movieId),
+                    episodeId: epId,
+                    isNewUser: 'true',
+                    resolution: rt.code,
+                    packageName: 'com.external.castle'
+                });
+                const vResp = await castleApiCall(
+                    'POST',
+                    '/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=com.external.castle&channel=IndiaA&lang=en-US',
+                    payload
+                );
+                const vData = vResp?.data;
+                if (!vData || vData.permissionDenied || !vData.videoUrl) return null;
+
+                const subs = Array.isArray(vData.subtitles) && vData.subtitles.length > 0
+                    ? vData.subtitles.filter(s => s && s.url).map((s, idx) => ({
+                        id: `castle-sub-${idx}`,
+                        lang: s.title || s.abbreviate || 'English',
+                        url: s.url
+                    }))
+                    : baseSubs;
+
+                const previewTag = vData.isPreview ? ' (Preview)' : '';
+                return {
+                    name: `⚡ [In-App Player] Castle ${rt.label}`,
+                    title: `${epTitle} • ${langLabel}${previewTag} • Direct HLS`,
+                    url: vData.videoUrl,
+                    subtitles: subs,
+                    behaviorHints: { notWebReady: false }
+                };
+            } catch (e) {
+                return null;
+            }
+        });
+
+        const resolved = (await Promise.all(streamTasks)).filter(Boolean);
+        const seenUrls = new Set();
+        const uniqueStreams = [];
+        for (const s of resolved) {
+            if (!seenUrls.has(s.url)) {
+                seenUrls.add(s.url);
+                uniqueStreams.push(s);
+            }
+        }
+        return { streams: uniqueStreams };
+    } catch (err) {
+        console.error(`Native Castle stream error (${movieId}/${episodeId}):`, err.message);
+        return { streams: [] };
+    }
+}
+
 const CASTLE_CURATED_SERIES = [{"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS8xMDI2MjI0Mjc4OTcwMzIwNw==", "name": "Panchayat", "type": "series", "poster": "https://img1.fodcyy.com/image/cae47aafa442ab9d6f78541d4ab9a38a1f8e5edc.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Panchayat • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83ODQ3MTQzMjUyNTM1Mjk2", "name": "Mirzapur", "type": "series", "poster": "https://img1.fhxod.com/7d0be6c4-fbfe-4746-8324-4978b621a087.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Mirzapur • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85MjIzMTYxNDc5NzA0NTM0", "name": "The Family Man", "type": "series", "poster": "https://img1.fhxod.com/d8abc2fc-9386-477f-8ef2-2ec8ba0d022d.webp", "cat": "SERIES", "imdbRating": "8.6", "description": "The Family Man • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84ODQ2NjQyNjk2MzkxNjgw", "name": "Special OPS", "type": "series", "poster": "https://img1.bhcxy.com/45853c67-c80c-46fe-a9e6-064716457ca2.jpeg", "cat": "SERIES", "imdbRating": "8.6", "description": "Special OPS • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81NTkwMTA4MDIyNjUxOTA0", "name": "Sacred Games", "type": "series", "poster": "https://img1.bhcxy.com/film-movie-photo/e2f9f17524ef4decac90c6cfccbf8040.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Sacred Games • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81Njk5MzM2NTQxNzg5MTg0", "name": "Scam 1992 - The Harshad Mehta Story", "type": "series", "poster": "https://img1.bhcxy.com/image/4dc813cba366712f14529f18ca46a3c5.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Scam 1992 - The Harshad Mehta Story • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83OTM3MzcyODI1MTcyOTky", "name": "Farzi", "type": "series", "poster": "https://img1.fodcyy.com/image/fce2ce0a6aa3cbb6582556a1f907eb40.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Farzi • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS82ODk4NjIwNTkxMDQ4NzA0", "name": "Asur: Welcome to Your Dark Side", "type": "series", "poster": "https://img1.fhxod.com/image/b947a3f59734b1991b284d86ad21cbca228dca88.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Asur: Welcome to Your Dark Side • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85ODQ1NTAxMDE4MjUyOTA5", "name": "Gullak", "type": "series", "poster": "https://img1.fhxod.com/image/06b65b2d5cc59c3f95a5fb3125356242f0f2982d.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Gullak • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS83ODIyMDk0MzcyODQxNDcy", "name": "Kota Factory", "type": "series", "poster": "https://img1.fhxod.com/09397378-9ae0-4736-8c9c-49d45efe72fd.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Kota Factory • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85NTk5MDc3OTkyMzc5MTA1", "name": "Aspirants", "type": "series", "poster": "https://img1.fhxod.com/4274a2a0-c2c5-4b89-816c-1d60dd0b8b8c.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Aspirants • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84MTAxNDM5MTY4OTQ2MTc2", "name": "Taaza Khabar", "type": "series", "poster": "https://img1.fhxod.com/68e929b7-5846-4c5e-918b-c6eceb3e855e.jfif", "cat": "SERIES", "imdbRating": "8.6", "description": "Taaza Khabar • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS82OTQzNTg5NTU1OTAzNDg4", "name": "Loki", "type": "series", "poster": "https://img1.fhxod.com/image/e4f6d043cb4395c8f273a8e272bae6e088e6b791.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Loki • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84NjkzMjMyMzk3NjQ5OTIw", "name": "Wednesday", "type": "series", "poster": "https://img1.fodcyy.com/image/0637ed23d6ac03ca0dfd87a0469d9171b51900b7.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Wednesday • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS85NDI3MjM4OTA4ODExNjU3", "name": "The Boys", "type": "series", "poster": "https://img1.fhxod.com/image/9017d5902c8a2a02f7aeb180456cabbc02bce00c.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "The Boys • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84ODE5MzMxMDAwODE1NjE2", "name": "Stranger Things", "type": "series", "poster": "https://img1.fodcyy.com/image/5bbda328b46682363a3c940466d2e0617b53a2e0.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Stranger Things • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS81NjU4MDk4MDk4MTU2NTQ0", "name": "Money Heist", "type": "series", "poster": "https://img1.fodcyy.com/image/0ac7e2779773ad917431254b26e41270.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Money Heist • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}, {"id": "cnc:Q2FzdGxlVFY6Omh0dHBzOi8vYXBpLmhsb3diLmNvbS84NzI3Mjc0MTk3NDkwNjg4", "name": "Squid Game", "type": "series", "poster": "https://img1.fodcyy.com/image/9965fc61bd82704357e628fb62377e9acb07fb0a.jpg", "cat": "SERIES", "imdbRating": "8.6", "description": "Squid Game • Castle TV In-App Web Play (No VLC Required)", "isWebPlayable": true}];
 
 let cachedWebSeriesCatalog = null;
@@ -3030,6 +3407,24 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        // 🏰 Native Castle Direct Stream Resolver (supports both native:castle: and legacy cnc:Q2FzdGxlVFY IDs)
+        const castleParsedStream = parseCastleId(rawId);
+        if (castleParsedStream) {
+            const cachedCastle = streamCache.get(cacheKey);
+            if (cachedCastle && (Date.now() - cachedCastle.ts < STREAM_CACHE_TTL)) {
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ streams: cachedCastle.streams }));
+                return;
+            }
+            const result = await getNativeCastleStreams(castleParsedStream.movieId, castleParsedStream.episodeId);
+            if (result.streams.length > 0) {
+                setStreamCache(cacheKey, { streams: result.streams, ts: Date.now() });
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
         if (rawId.startsWith('native:hdhub:')) {
             const slug = rawId.replace('native:hdhub:', '');
             const result = await getNativeHDHub4uStreams(slug);
@@ -3340,6 +3735,14 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        if (pathname.includes('cnc_CastleTV_') || pathname.includes('native_castle_')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const typeFilter = pathname.includes('_series') ? 'series' : null;
+            const metas = await getNativeCastleCatalog(searchQuery, typeFilter);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_moviesdrive_movies')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
             const metas = await getNativeMoviesDriveCatalog(searchQuery);
@@ -3429,6 +3832,22 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: item || null }));
             return;
+        }
+        // 🏰 Native Castle Direct Meta Resolver (supports native:castle: and legacy cnc:Q2FzdGxlVFY IDs)
+        if (pathname.includes('native:castle:') || pathname.includes('cnc:Q2FzdGxlVFY') || pathname.includes('cnc%3AQ2FzdGxlVFY')) {
+            const afterPrefixC = pathname.slice('/meta/'.length);
+            const firstSlashC = afterPrefixC.indexOf('/');
+            const reqTypeC = firstSlashC !== -1 ? afterPrefixC.slice(0, firstSlashC) : 'movie';
+            let idRawC = firstSlashC !== -1 ? afterPrefixC.slice(firstSlashC + 1) : '';
+            if (idRawC.endsWith('.json')) idRawC = idRawC.slice(0, -5);
+            const decodedIdC = decodeURIComponent(idRawC);
+            const castleParsedMeta = parseCastleId(decodedIdC);
+            if (castleParsedMeta) {
+                const meta = await getNativeCastleMeta(castleParsedMeta.movieId, reqTypeC);
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ meta: meta || null }));
+                return;
+            }
         }
         if (pathname.includes('native:hdhub:')) {
             const slug = pathname.split('native:hdhub:')[1].replace('.json', '');
