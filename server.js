@@ -224,6 +224,183 @@ const NATIVE_LIVE_CHANNELS = [
     { id: 'native:tv:aastha_hd', name: 'Aastha TV HD (Bhakti & Satsang)', cat: 'DEVOTIONAL', url: 'https://mumbai-edge.smartplaytv.in/Aastha/index.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Aastha.png', quality: '720p HD' }
 ];
 
+// ============================================================================
+// 📡 NATIVE INDIAN LIVE TV & GLOBAL SPORTS IPTV AGGREGATOR (Zero CNCVerse)
+// Parses iptv-org India (828+ channels), SonyLIV, and iptv-org Sports (511+ channels)
+// ============================================================================
+const IPTV_INDIA_M3U_URL = 'https://iptv-org.github.io/iptv/countries/in.m3u';
+const IPTV_SONY_M3U_URL = 'https://raw.githubusercontent.com/doctor-8trange/zyphora/refs/heads/main/data/sony.m3u';
+const IPTV_SPORTS_M3U_URL = 'https://iptv-org.github.io/iptv/categories/sports.m3u';
+
+let cachedIptvIndia = null;
+let lastIptvIndiaFetch = 0;
+let cachedIptvSports = null;
+let lastIptvSportsFetch = 0;
+const nativeIptvStreamMap = new Map();
+
+function fetchTextSimple(targetUrl, timeoutMs = 10000, depth = 0) {
+    return new Promise((resolve, reject) => {
+        if (depth > 4) return reject(new Error('Too many redirects'));
+        const parsed = url.parse(targetUrl);
+        const client = parsed.protocol === 'https:' ? https : http;
+        const req = client.get(targetUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            timeout: timeoutMs
+        }, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                const nextUrl = res.headers.location.startsWith('http') ? res.headers.location : url.resolve(targetUrl, res.headers.location);
+                res.resume();
+                return fetchTextSimple(nextUrl, timeoutMs, depth + 1).then(resolve).catch(reject);
+            }
+            if (res.statusCode !== 200) {
+                res.resume();
+                return reject(new Error(`HTTP ${res.statusCode}`));
+            }
+            const stream = getDecompressedStream(res);
+            let data = '';
+            stream.setEncoding('utf8');
+            stream.on('data', chunk => data += chunk);
+            stream.on('end', () => resolve(data));
+            stream.on('error', reject);
+        });
+        req.on('error', reject);
+        req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+    });
+}
+
+function classifyIptvCategory(name, group) {
+    const combined = `${name} ${group}`.toLowerCase();
+    if (/gujarat|asmita|sandesh|vtv|gstv|girnar|tv9 guj|news18 guj|colors guj/.test(combined)) return 'GUJARATI';
+    if (/sport|cricket|football|soccer|ten |star sports|sony ten|espn|ptv sports|willow|fancode|beinsports|sky sports|fox sports/.test(combined)) return 'SPORTS';
+    if (/news|aaj tak|abp|ndtv|india tv|republic|zee news|cnn|bbc|wion|dd news|cnbc/.test(combined)) return 'NEWS';
+    if (/movie|cinema|gold|pix|max|pictures|b4u|filmy/.test(combined)) return 'MOVIES';
+    if (/music|mtv|9xm|zing|b4u music|mastiii|mh1/.test(combined)) return 'MUSIC';
+    if (/kids|cartoon|pogo|nick|disney|hungama|sonic|cn /.test(combined)) return 'KIDS';
+    return 'ENTERTAINMENT';
+}
+
+function parseM3uPlaylist(m3uText, idPrefix, defaultCat = 'ENTERTAINMENT') {
+    const lines = (m3uText || '').split(/\r?\n/);
+    const channels = [];
+    const seenUrls = new Set();
+    let curMeta = null;
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        if (line.startsWith('#EXTINF:')) {
+            const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+            const groupMatch = line.match(/group-title="([^"]*)"/i);
+            const commaIdx = line.lastIndexOf(',');
+            const rawName = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : 'Live Channel';
+            const cleanName = rawName.replace(/\s*\(\d+p\)\s*/gi, '').replace(/\s*\[(?:Geo-blocked|Not 24\/7)\]\s*/gi, '').trim();
+            curMeta = {
+                name: cleanName || rawName,
+                logo: logoMatch ? logoMatch[1] : '',
+                group: groupMatch ? groupMatch[1] : '',
+                referer: '',
+                ua: ''
+            };
+        } else if (line.startsWith('#EXTVLCOPT:') && curMeta) {
+            if (line.includes('http-referrer=')) curMeta.referer = line.split('http-referrer=')[1].trim();
+            if (line.includes('http-user-agent=')) curMeta.ua = line.split('http-user-agent=')[1].trim();
+        } else if (line.startsWith('http://') || line.startsWith('https://')) {
+            if (curMeta && !seenUrls.has(line)) {
+                seenUrls.add(line);
+                const hash = crypto.createHash('md5').update(`${idPrefix}:${line}`).digest('hex').slice(0, 12);
+                const id = `native:iptv:${idPrefix}_${hash}`;
+                const cat = defaultCat === 'SPORTS' ? 'SPORTS' : classifyIptvCategory(curMeta.name, curMeta.group);
+                const item = {
+                    id,
+                    name: curMeta.name,
+                    type: 'tv',
+                    poster: curMeta.logo || BRAND_LOGO,
+                    background: curMeta.logo || BRAND_LOGO,
+                    cat,
+                    url: line,
+                    referer: curMeta.referer,
+                    ua: curMeta.ua,
+                    quality: 'Live HD',
+                    description: `${curMeta.name} • ${cat} • Direct Native Live TV`,
+                    isWebPlayable: true
+                };
+                channels.push(item);
+                nativeIptvStreamMap.set(id, item);
+            }
+            curMeta = null;
+        }
+    }
+    return channels;
+}
+
+async function getNativeIptvIndiaChannels() {
+    const now = Date.now();
+    if (cachedIptvIndia && (now - lastIptvIndiaFetch < 1800000)) {
+        return cachedIptvIndia;
+    }
+    try {
+        const [indM3u, sonyM3u] = await Promise.all([
+            fetchTextSimple(IPTV_INDIA_M3U_URL, 10000).catch(() => ''),
+            fetchTextSimple(IPTV_SONY_M3U_URL, 8000).catch(() => '')
+        ]);
+        const sonyList = parseM3uPlaylist(sonyM3u, 'sony', 'ENTERTAINMENT');
+        const indList = parseM3uPlaylist(indM3u, 'in', 'ENTERTAINMENT');
+        const merged = [...sonyList, ...indList];
+        if (merged.length > 0) {
+            cachedIptvIndia = merged;
+            lastIptvIndiaFetch = now;
+        }
+        return merged.length > 0 ? merged : (cachedIptvIndia || []);
+    } catch (e) {
+        return cachedIptvIndia || [];
+    }
+}
+
+async function getNativeIptvSportsChannels() {
+    const now = Date.now();
+    if (cachedIptvSports && (now - lastIptvSportsFetch < 1800000)) {
+        return cachedIptvSports;
+    }
+    try {
+        const spM3u = await fetchTextSimple(IPTV_SPORTS_M3U_URL, 10000).catch(() => '');
+        const list = parseM3uPlaylist(spM3u, 'sp', 'SPORTS');
+        if (list.length > 0) {
+            cachedIptvSports = list;
+            lastIptvSportsFetch = now;
+        }
+        return list.length > 0 ? list : (cachedIptvSports || []);
+    } catch (e) {
+        return cachedIptvSports || [];
+    }
+}
+
+async function getNativeIptvStream(channelId, host = '') {
+    let ch = nativeIptvStreamMap.get(channelId);
+    if (!ch) {
+        await Promise.all([getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
+        ch = nativeIptvStreamMap.get(channelId);
+    }
+    if (!ch || !ch.url) return { streams: [] };
+    let finalUrl = ch.url;
+    if (host && (finalUrl.startsWith('http://') || ch.referer)) {
+        const isSecure = !host.includes('localhost') && !host.includes('127.0.0.1');
+        const proto = isSecure ? 'https' : 'http';
+        let proxyUrl = `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(finalUrl)}`;
+        if (ch.referer) proxyUrl += `&referer=${encodeURIComponent(ch.referer)}`;
+        if (ch.ua) proxyUrl += `&ua=${encodeURIComponent(ch.ua)}`;
+        finalUrl = proxyUrl;
+    }
+    return {
+        streams: [{
+            name: `⚡ [In-App Player] ${ch.name}`,
+            title: `${ch.name} • ${ch.cat} • Direct Native Live Feed`,
+            url: finalUrl,
+            behaviorHints: { notWebReady: false },
+            isWebPlayable: true
+        }]
+    };
+}
+
 async function getNativeLiveTVCatalog() {
     const list = NATIVE_LIVE_CHANNELS.map(c => ({
         id: c.id,
@@ -234,10 +411,23 @@ async function getNativeLiveTVCatalog() {
         url: c.url,
         quality: c.quality
     }));
+    const seenNames = new Set(list.map(c => (c.name || '').toLowerCase()));
+    try {
+        const iptvIndia = await getNativeIptvIndiaChannels();
+        if (Array.isArray(iptvIndia)) {
+            for (const ch of iptvIndia) {
+                const key = (ch.name || '').toLowerCase();
+                if (!seenNames.has(key)) {
+                    seenNames.add(key);
+                    list.push(ch);
+                }
+            }
+        }
+    } catch (e) {}
     try {
         const sports = await getNativeSportsCatalog();
         if (Array.isArray(sports)) {
-            sports.forEach(s => {
+            sports.slice(0, 40).forEach(s => {
                 list.push({
                     id: s.id,
                     name: s.name,
@@ -320,10 +510,12 @@ async function getLiveDomains() {
 }
 
 async function getNativeSportsCatalog() {
+    const results = [];
     try {
         const raw = await fetchJson(FANCODE_API_URL);
         const matches = raw.matches || raw.liveMatches || [];
-        return matches.filter(m => m && m.match_id).map(m => {
+        const fcItems = matches.filter(m => m && m.match_id).map(m => {
+            const isLive = String(m.status || '').toUpperCase() === 'LIVE';
             const title = m.title || 'Live Match';
             const category = m.category || 'Sports';
             const poster = m.image || BRAND_LOGO;
@@ -331,17 +523,37 @@ async function getNativeSportsCatalog() {
             const teams = Array.isArray(m.team) ? m.team.map(t => t.name).join(' vs ') : title;
             return {
                 id: `native:fc:${m.match_id}`,
-                name: `⚡ ${title} (${category})`,
+                name: `${isLive ? '🔴 LIVE: ' : '⚡ '}${title} (${category})`,
                 type: 'tv',
                 poster: poster,
                 background: poster,
-                description: `🏆 ${tournament} | ${teams} | Direct 0ms HLS Stream`
+                cat: 'SPORTS',
+                isLive,
+                description: `🏆 ${tournament} | ${teams} | Direct Native HLS Stream`
             };
         });
+        fcItems.sort((a, b) => (b.isLive ? 1 : 0) - (a.isLive ? 1 : 0));
+        results.push(...fcItems);
     } catch(err) {
-        console.error('Error fetching native sports catalog:', err.message);
-        return [];
+        console.error('Error fetching native FanCode sports catalog:', err.message);
     }
+
+    try {
+        const spChannels = await getNativeIptvSportsChannels();
+        if (Array.isArray(spChannels)) {
+            // Prioritize Cricket / Major Sports channels at top of 24/7 channels
+            const sorted = [...spChannels].sort((a, b) => {
+                const isMajor = (n) => /cricket|star sports|sony ten|willow|sky sports|espn|ptv sports|a sports|beinsports|fox sports|ten sports|tnt sports|dazn/i.test(n || '') ? 1 : 0;
+                return isMajor(b.name) - isMajor(a.name);
+            });
+            results.push(...sorted.slice(0, 120).map(ch => ({
+                ...ch,
+                name: `🔴 LIVE TV: ${ch.name}`
+            })));
+        }
+    } catch (e) {}
+
+    return results;
 }
 
 async function getNativeSportsStream(matchId) {
@@ -3391,11 +3603,38 @@ const server = http.createServer(async (req, res) => {
         }
         const cacheKey = `${type}:${rawId}`;
 
-                if (rawId.startsWith('native:tv:')) {
+        if (rawId.startsWith('native:tv:')) {
             const result = getNativeLiveTVStream(rawId);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
             return;
+        }
+
+        // 📡 Native IPTV Live TV & 24/7 Sports Channel Stream Resolver
+        if (rawId.startsWith('native:iptv:')) {
+            const result = await getNativeIptvStream(rawId, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 💎 Legacy CNC HDHub4u & VegaMovies IDs -> Native Direct Resolver (Zero CNCVerse)
+        if (rawId.startsWith('cnc:SERIdWI0') || rawId.startsWith('cnc:VmVnYU1vdmllcw')) {
+            try {
+                const decodedUrl = Buffer.from(rawId.split(':')[1] || '', 'base64').toString('utf8');
+                const urlPart = decodedUrl.includes('::') ? decodedUrl.split('::')[1] : decodedUrl;
+                const slug = urlPart.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/\/+$/, '');
+                if (slug) {
+                    const result = rawId.startsWith('cnc:SERIdWI0')
+                        ? await getNativeHDHub4uStreams(slug)
+                        : await getNativeVegaMoviesStreams(slug);
+                    if (result && Array.isArray(result.streams) && result.streams.length > 0) {
+                        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify(result));
+                        return;
+                    }
+                }
+            } catch (e) {}
         }
 
         // ⚡ Native Reverse-Engineered Stream Resolver Check
@@ -3743,6 +3982,55 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        // 🚀 Native CNC-Free Routing for Live Sports, Live TV, HDHub4u, VegaMovies, Toonix
+        if (pathname.includes('cnc_SportzX') || pathname.includes('cnc_PlayZTV') || pathname.includes('cnc_PlayFy') || pathname.includes('cnc_LivXow') || pathname.includes('cnc_SKTech')) {
+            const rawMetas = await getNativeSportsCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_JIOTV') || pathname.includes('cnc_SUNNXT')) {
+            const rawMetas = await getNativeLiveTVCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_HDHub4U_series') || pathname.includes('cnc_Rogmovies_series')) {
+            const rawMetas = await getNativeWebSeriesCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_HDHub4U_other') || pathname.includes('cnc_4KHDHUB_other')) {
+            const rawMetas = await getNativeHDHub4uCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_VegaMovies_other') || pathname.includes('cnc_Rogmovies_other') || pathname.includes('cnc_Movies4u_other')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const rawMetas = searchQuery
+                ? await getNativeMoviesDriveCatalog(searchQuery)
+                : await getNativeVegaMoviesCatalog();
+            const metas = searchQuery ? rawMetas : filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_Toonix_other')) {
+            const [cartoons, anime] = await Promise.all([
+                getNativeCartoonsCatalog().catch(() => []),
+                getNativeAniKotoCatalog().catch(() => [])
+            ]);
+            const metas = filterCatalogByQuery([...cartoons, ...anime], pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_moviesdrive_movies')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
             const metas = await getNativeMoviesDriveCatalog(searchQuery);
@@ -3829,6 +4117,17 @@ const server = http.createServer(async (req, res) => {
             const matchId = pathname.split('native:fc:')[1].replace('.json', '');
             const catalog = await getNativeSportsCatalog();
             const item = catalog.find(m => m.id === `native:fc:${matchId}`);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: item || null }));
+            return;
+        }
+        if (pathname.includes('native:iptv:')) {
+            const iptvId = `native:iptv:${pathname.split('native:iptv:')[1].replace('.json', '')}`;
+            let item = nativeIptvStreamMap.get(iptvId);
+            if (!item) {
+                await Promise.all([getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
+                item = nativeIptvStreamMap.get(iptvId);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: item || null }));
             return;
