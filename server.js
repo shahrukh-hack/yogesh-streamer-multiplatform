@@ -1249,6 +1249,19 @@ const DESI_SERIALS_BASE = 'https://www.desi-serials.to';
 let cachedDesiSerials = null;
 let lastDesiSerialsFetch = 0;
 
+const DESI_SERIALS_CHANNEL_POSTERS = {
+    'star-plus': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg',
+    'colors-tv': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg',
+    'color-tv-hd': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg',
+    'sony-tv': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sony-Tv.jpg',
+    'zee-tv': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg',
+    'sab-tv': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg',
+    'sab-tv-hd': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg',
+    'star-bharat': 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Bharat.jpg',
+    'and-tv': 'https://www.desi-serials.to/wp-content/uploads/2020/08/And-Tv.jpg'
+};
+const desiShowPosterCache = new Map();
+
 async function getNativeDesiSerialsCatalog() {
     const now = Date.now();
     if (cachedDesiSerials && (now - lastDesiSerialsFetch < 1800000)) {
@@ -1256,6 +1269,9 @@ async function getNativeDesiSerialsCatalog() {
     }
     try {
         const html = await fetchTextSimple(`${DESI_SERIALS_BASE}/`, 10000);
+        // Extract any show thumbnail images present on homepage
+        const imgUrls = [...new Set((html.match(/https?:\/\/(?:www\.)?desi-serials\.to\/wp-content\/uploads\/[^"'\s]+\.(?:jpg|jpeg|png|webp)/gi) || []))];
+
         const items = [];
         const seen = new Set();
         const regex = /<a[^>]+href="(https:\/\/www\.desi-serials\.to\/watch-online\/([a-z0-9-]+)\/([a-z0-9-]+)\/)"[^>]*>([^<]{2,80})<\/a>/gi;
@@ -1268,12 +1284,17 @@ async function getNativeDesiSerialsCatalog() {
             if (!rawName || seen.has(key) || rawName.toLowerCase().includes('watch online')) continue;
             seen.add(key);
             const chLabel = channel.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+            const slugNorm = slug.replace(/-/g, '').toLowerCase();
+            const matchedImg = desiShowPosterCache.get(key)
+                || imgUrls.find(u => u.toLowerCase().replace(/[^a-z0-9]/g, '').includes(slugNorm.slice(0, 10)))
+                || DESI_SERIALS_CHANNEL_POSTERS[channel]
+                || 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg';
             items.push({
                 id: `native:ds:${channel}:${slug}`,
                 name: rawName,
                 type: 'series',
-                poster: BRAND_LOGO,
-                background: BRAND_LOGO,
+                poster: matchedImg,
+                background: matchedImg,
                 imdbRating: '8.5',
                 description: `${rawName} (${chLabel}) • Daily Hindi TV Serial HD Episodes`,
                 cat: 'SERIES',
@@ -1284,6 +1305,23 @@ async function getNativeDesiSerialsCatalog() {
         if (items.length > 0) {
             cachedDesiSerials = items;
             lastDesiSerialsFetch = now;
+            // Non-blocking background enrichment: fetch real show poster og:image for top 18 shows
+            Promise.all(items.slice(0, 18).map(async (it) => {
+                const [, , ch, sl] = it.id.split(':');
+                const cacheKey = `${ch}/${sl}`;
+                if (desiShowPosterCache.has(cacheKey)) return;
+                try {
+                    const pHtml = await fetchTextSimple(`${DESI_SERIALS_BASE}/watch-online/${ch}/${sl}/`, 6000);
+                    const og = (pHtml.match(/<meta[^>]+property="og:image"[^>]+content="([^"]+)"/i) || [])[1];
+                    const firstEpImg = (pHtml.match(/https:\/\/www\.desi-serials\.to\/wp-content\/uploads\/202[3-9]\/[^"'\s]+\.(?:jpg|jpeg|png|webp)/i) || [])[0];
+                    const best = firstEpImg || og;
+                    if (best && !best.includes('logo1.jpg') && !best.includes('ds-fbshare.jpg')) {
+                        desiShowPosterCache.set(cacheKey, best);
+                        it.poster = best;
+                        it.background = best;
+                    }
+                } catch (e) {}
+            })).catch(() => {});
         }
         return items.length > 0 ? items : (cachedDesiSerials || []);
     } catch (e) {
@@ -4236,7 +4274,30 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        // 📺 Native Desi Serials HLS Stream Resolver
+        // 📺 Native Desi Serials HLS Stream Resolver (supports both show click native:ds: AND specific episode native:dsep:)
+        if (rawId.startsWith('native:ds:')) {
+            const parts = rawId.split(':');
+            const chDs = parts[2] || '';
+            const slugDs = parts[3] || '';
+            const meta = await getNativeDesiSerialMeta(chDs, slugDs);
+            const latestEp = meta?.videos?.[0];
+            if (latestEp && latestEp.id.startsWith('native:dsep:')) {
+                const epEncoded = latestEp.id.slice('native:dsep:'.length);
+                const result = await getNativeDesiSerialStreams(epEncoded, host);
+                if (result && Array.isArray(result.streams)) {
+                    result.streams = result.streams.map(s => ({
+                        ...s,
+                        title: `${latestEp.title} • 720p Direct HLS`
+                    }));
+                }
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify(result));
+                return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ streams: [] }));
+            return;
+        }
         if (rawId.startsWith('native:dsep:')) {
             const epEncoded = rawId.slice('native:dsep:'.length);
             const result = await getNativeDesiSerialStreams(epEncoded, host);
@@ -4253,7 +4314,25 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        // 🎧 Native LibriVox Audiobook Chapter MP3 Resolver
+        // 🎧 Native LibriVox Audiobook MP3 Resolver (supports both book click native:ab: AND single chapter native:abch:)
+        if (rawId.startsWith('native:ab:')) {
+            const bookId = rawId.slice('native:ab:'.length);
+            const meta = await getNativeAudiobookMeta(bookId);
+            const streams = (meta?.videos || []).slice(0, 15).map((ch, idx) => {
+                const parts = ch.id.split(':');
+                const mp3Url = decodeURIComponent(parts.slice(3).join(':') || '');
+                return {
+                    name: `🎧 [Chapter ${idx + 1}] ${ch.title}`,
+                    title: `${meta?.name || 'Audiobook'} • Direct MP3`,
+                    url: mp3Url,
+                    behaviorHints: { notWebReady: false },
+                    isWebPlayable: true
+                };
+            }).filter(s => s.url);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ streams }));
+            return;
+        }
         if (rawId.startsWith('native:abch:')) {
             const parts = rawId.split(':');
             const mp3Url = decodeURIComponent(parts.slice(3).join(':') || '');

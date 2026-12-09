@@ -2447,6 +2447,50 @@
             </div>
             <div class="rail-track" id="home-gujarati-track"></div>
         </div>
+        <!-- 🍿 MovieBox OTT Blockbusters Rail -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-clapperboard" style="color: var(--gold);"></i>
+                    <h3 class="rail-title">🍿 MovieBox OTT & Global Blockbusters (Direct MP4)</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-movies', 1); document.getElementById('movies-source-select').value='native_moviebox_movies'; loadMoviesPage('native_moviebox_movies');">See All <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-moviebox-track"></div>
+        </div>
+        <!-- 📺 Daily Desi Serials Rail -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-tv" style="color: var(--gold);"></i>
+                    <h3 class="rail-title">📺 Daily Indian TV Serials (StarPlus, Colors, Sony, Zee, SAB)</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-series', 2); document.getElementById('series-source-select').value='native_desiserials_series'; loadSeriesPage('native_desiserials_series');">See All <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-desiserials-track"></div>
+        </div>
+        <!-- 📻 Live Radio India FM Rail -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-radio" style="color: var(--gold);"></i>
+                    <h3 class="rail-title">📻 Live Radio India FM (Gujarati & Hindi)</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 4); document.getElementById('livetv-source-select').value='native_radio_india'; loadLiveTVPage('native_radio_india');">All Stations <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-radio-track"></div>
+        </div>
+        <!-- 🎧 Free Audiobooks Rail -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-headphones" style="color: var(--gold);"></i>
+                    <h3 class="rail-title">🎧 Free Audiobooks (LibriVox MP3)</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-series', 2); document.getElementById('series-source-select').value='native_audiobooks'; loadSeriesPage('native_audiobooks');">Browse Books <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-audiobooks-track"></div>
+        </div>
     </div>
     <!-- ========================================== -->
     <!-- 🎬 2. DEDICATED MOVIES HUB (PAGE 2)        -->
@@ -3539,6 +3583,26 @@
                 renderStandardRail(metas.slice(0, 16), 'home-anime-track', 'series');
                 renderAnimeGrid(metas);
             } catch(e) {}
+            // 5b. 🍿 MovieBox OTT Blockbusters Rail
+            fetch(`${API_BASE}/catalog/movie/native_moviebox_movies.json`)
+                .then(r => r.json())
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-moviebox-track', 'movie'))
+                .catch(() => {});
+            // 5c. 📺 Daily Desi Serials Rail
+            fetch(`${API_BASE}/catalog/series/native_desiserials_series.json`)
+                .then(r => r.json())
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-desiserials-track', 'series'))
+                .catch(() => {});
+            // 5d. 📻 Live Radio India FM Rail
+            fetch(`${API_BASE}/catalog/tv/native_radio_india.json`)
+                .then(r => r.json())
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-radio-track', 'tv'))
+                .catch(() => {});
+            // 5e. 🎧 Free Audiobooks Rail
+            fetch(`${API_BASE}/catalog/series/native_audiobooks.json`)
+                .then(r => r.json())
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-audiobooks-track', 'series'))
+                .catch(() => {});
             // 6. 🧩 CloudStream CS3 Engines Shelf
             loadPluginShelf();
         }
@@ -4804,7 +4868,7 @@
                 for (const ep of streamEndpoints) {
                     try {
                         const controller = new AbortController();
-                        const tId = setTimeout(() => controller.abort(), 6000);
+                        const tId = setTimeout(() => controller.abort(), 12000);
                         const res = await fetch(ep, { signal: controller.signal });
                         clearTimeout(tId);
                         if (res.ok) {
