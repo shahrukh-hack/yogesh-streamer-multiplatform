@@ -1587,16 +1587,16 @@ async function getNativeAudiobooksCatalog(searchQuery = '') {
     }
     try {
         const apiUrl = q
-            ? `https://librivox.org/api/feed/audiobooks/?format=json&title=^${encodeURIComponent(q)}&limit=25`
-            : 'https://librivox.org/api/feed/audiobooks/?format=json&limit=40&offset=0';
+            ? `https://librivox.org/api/feed/audiobooks/?format=json&coverart=1&title=^${encodeURIComponent(q)}&limit=25`
+            : 'https://librivox.org/api/feed/audiobooks/?format=json&coverart=1&limit=40&offset=0';
         const data = await fetchJson(apiUrl, {}, 12000);
         const books = Array.isArray(data?.books) ? data.books : [];
         const items = books.filter(b => b && b.id && b.title).map(b => {
             const author = Array.isArray(b.authors) && b.authors[0]
                 ? `${b.authors[0].first_name || ''} ${b.authors[0].last_name || ''}`.trim()
                 : 'LibriVox';
-            const iaSlug = (b.url_iarchive || '').split('/').filter(Boolean).pop();
-            const poster = iaSlug ? `https://archive.org/services/img/${iaSlug}` : 'https://librivox.org/images/librivox-logo.png';
+            const rawCover = b.coverart_jpg || b.coverart_thumbnail || '';
+            const poster = rawCover ? rawCover.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
             return {
                 id: `native:ab:${b.id}`,
                 name: `🎧 ${b.title}`,
@@ -1622,11 +1622,11 @@ async function getNativeAudiobooksCatalog(searchQuery = '') {
 
 async function getNativeAudiobookMeta(bookId) {
     try {
-        const data = await fetchJson(`https://librivox.org/api/feed/audiobooks/?format=json&id=${encodeURIComponent(bookId)}&extended=1`, {}, 12000);
+        const data = await fetchJson(`https://librivox.org/api/feed/audiobooks/?format=json&coverart=1&id=${encodeURIComponent(bookId)}&extended=1`, {}, 12000);
         const b = Array.isArray(data?.books) ? data.books[0] : null;
         if (!b) return null;
-        const iaSlug = (b.url_iarchive || '').split('/').filter(Boolean).pop();
-        const poster = iaSlug ? `https://archive.org/services/img/${iaSlug}` : 'https://librivox.org/images/librivox-logo.png';
+        const rawCover = b.coverart_jpg || b.coverart_thumbnail || '';
+        const poster = rawCover ? rawCover.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
         const sections = Array.isArray(b.sections) ? b.sections : [];
         const videos = sections.filter(s => s && s.listen_url).map((s, idx) => ({
             id: `native:abch:${bookId}:${encodeURIComponent(s.listen_url)}`,
