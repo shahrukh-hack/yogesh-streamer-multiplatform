@@ -457,14 +457,26 @@ async function getNativeIptvStream(channelId, host = '') {
     };
 }
 
-async function getNativeLiveTVCatalog() {
+function wrapLiveChannelUrl(rawUrl, host = '', referer = '', ua = '', forceProxy = false) {
+    if (!rawUrl || !host) return rawUrl;
+    const needsCorsProxy = forceProxy || rawUrl.startsWith('http://') || !!referer || rawUrl.includes('d2l4ar6y3mrs4k.cloudfront.net');
+    if (!needsCorsProxy) return rawUrl;
+    const isSecure = !host.includes('localhost') && !host.includes('127.0.0.1');
+    const proto = isSecure ? 'https' : 'http';
+    let proxyUrl = `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(rawUrl)}`;
+    if (referer) proxyUrl += `&referer=${encodeURIComponent(referer)}`;
+    if (ua) proxyUrl += `&ua=${encodeURIComponent(ua)}`;
+    return proxyUrl;
+}
+
+async function getNativeLiveTVCatalog(host = '') {
     const list = NATIVE_LIVE_CHANNELS.map(c => ({
         id: c.id,
         name: c.name,
         type: 'tv',
         poster: c.logo || BRAND_LOGO,
         cat: c.cat,
-        url: c.url,
+        url: wrapLiveChannelUrl(c.url, host),
         quality: c.quality
     }));
     const seenNames = new Set(list.map(c => (c.name || '').toLowerCase()));
@@ -475,13 +487,16 @@ async function getNativeLiveTVCatalog() {
                 const key = (ch.name || '').toLowerCase();
                 if (!seenNames.has(key)) {
                     seenNames.add(key);
-                    list.push(ch);
+                    list.push({
+                        ...ch,
+                        url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, ch.needsProxy)
+                    });
                 }
             }
         }
     } catch (e) {}
     try {
-        const sports = await getNativeSportsCatalog();
+        const sports = await getNativeSportsCatalog(host);
         if (Array.isArray(sports)) {
             sports.slice(0, 40).forEach(s => {
                 list.push({
@@ -490,6 +505,7 @@ async function getNativeLiveTVCatalog() {
                     type: 'tv',
                     poster: s.poster || BRAND_LOGO,
                     cat: 'SPORTS',
+                    url: s.url,
                     quality: 'Live Match'
                 });
             });
@@ -565,13 +581,14 @@ async function getLiveDomains() {
     return cachedDomains;
 }
 
-async function getNativeSportsCatalog() {
+async function getNativeSportsCatalog(host = '') {
     const results = [];
     try {
         const spChannels = await getNativeIptvSportsChannels();
         if (Array.isArray(spChannels)) {
             results.push(...spChannels.map(ch => ({
                 ...ch,
+                url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, ch.needsProxy),
                 name: `🔴 LIVE: ${ch.name}`,
                 description: `🏆 Verified Live Sports HLS • ${ch.name}`
             })));
@@ -1231,11 +1248,32 @@ async function getNativeMovieBoxStreams(rawId, host = '') {
             (async () => {
                 if (!cleanTitle) return [];
                 try {
-                    const matches = await getNativeCastleCatalog(cleanTitle, isSeries ? 'series' : 'movie');
+                    const words = cleanTitle.split(/\s+/).filter(w => w.length > 1);
+                    const shortQuery = words.slice(0, 2).join(' ');
+                    let matches = await getNativeCastleCatalog(cleanTitle, isSeries ? 'series' : null);
+                    if ((!matches || !matches.length) && shortQuery && shortQuery !== cleanTitle) {
+                        matches = await getNativeCastleCatalog(shortQuery, isSeries ? 'series' : null);
+                    }
+                    if ((!matches || !matches.length) && shortQuery) {
+                        matches = await getNativeCastleCatalog(shortQuery, null);
+                    }
                     if (matches && matches[0]) {
                         const cParsed = parseCastleId(matches[0].id);
                         if (cParsed) {
-                            const cRes = await getNativeCastleStreams(cParsed.movieId, null);
+                            let targetMovieId = cParsed.movieId;
+                            let targetEpId = null;
+                            if (isSeries && se >= 1 && ep >= 1) {
+                                const cMeta = await getNativeCastleMeta(cParsed.movieId, 'series').catch(() => null);
+                                const epMatch = (cMeta?.videos || []).find(v => Number(v.season) === Number(se) && Number(v.episode) === Number(ep)) || (cMeta?.videos || [])[0];
+                                if (epMatch) {
+                                    const epParsed = parseCastleId(epMatch.id);
+                                    if (epParsed) {
+                                        targetMovieId = epParsed.movieId;
+                                        targetEpId = epParsed.episodeId;
+                                    }
+                                }
+                            }
+                            const cRes = await getNativeCastleStreams(targetMovieId, targetEpId);
                             return Array.isArray(cRes?.streams) ? cRes.streams : [];
                         }
                     }
@@ -1251,15 +1289,16 @@ async function getNativeMovieBoxStreams(rawId, host = '') {
             .filter(s => s && s.url && !s.vipLocked)
             .sort((a, b) => Number(b.resolutions || 0) - Number(a.resolutions || 0))
             .map(s => {
-                const finalUrl = host
+                const isBlockedCdn = (s.url || '').includes('hakunaymatata.com');
+                const finalUrl = (host && !isBlockedCdn)
                     ? `${proto}://${host}/proxy/stream/video.mp4?url=${encodeURIComponent(s.url)}&referer=${encodeURIComponent('https://movie-box.co/')}`
                     : s.url;
                 return {
-                    name: `🎬 [MovieBox ${s.resolutions || 'HD'}p] Direct MP4`,
-                    title: `${cleanTitle || 'MovieBox'} • ${s.format || 'MP4'} (${s.codecName || 'H264'}) • Best in VLC/MX`,
+                    name: `🚀 [4K / VLC] MovieBox ${s.resolutions || 'HD'}p`,
+                    title: `${cleanTitle || 'MovieBox'} • ${s.format || 'MP4'} (${s.codecName || 'H264'}) • External VLC / MX`,
                     url: finalUrl,
-                    behaviorHints: { notWebReady: false, proxyHeaders: { request: { Referer: 'https://movie-box.co/' } } },
-                    isWebPlayable: true
+                    behaviorHints: { notWebReady: isBlockedCdn, proxyHeaders: { request: { Referer: 'https://movie-box.co/' } } },
+                    isWebPlayable: !isBlockedCdn
                 };
             });
         // Put verified Castle direct HLS first for 100% instant browser playback, followed by MovieBox MP4
@@ -1290,18 +1329,57 @@ const DESI_SERIALS_CHANNEL_POSTERS = {
 };
 const desiShowPosterCache = new Map();
 
+const DESI_SERIALS_CURATED = [
+    ['star-plus', 'anupamaa', 'Anupamaa', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['sab-tv-hd', 'taarak-mehta-ka-ooltah-chashmah', 'Taarak Mehta Ka Ooltah Chashmah', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg'],
+    ['star-plus', 'yeh-rishta-kya-kehlata-hai', 'Yeh Rishta Kya Kehlata Hai', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['star-plus', 'ghum-hai-kisikey-pyaar-meiin', 'Ghum Hai Kisikey Pyaar Meiin', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['sony-tv', 'cid', 'CID', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sony-Tv.jpg'],
+    ['color-tv-hd', 'bigg-boss', 'Bigg Boss', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg'],
+    ['star-plus', 'jhanak', 'Jhanak', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['star-plus', 'udne-ki-aasha', 'Udne Ki Aasha', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['zee-tv', 'bhagya-lakshmi', 'Bhagya Lakshmi', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg'],
+    ['zee-tv', 'kumkum-bhagya', 'Kumkum Bhagya', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg'],
+    ['zee-tv', 'kundali-bhagya', 'Kundali Bhagya', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg'],
+    ['color-tv-hd', 'parineetii', 'Parineetii', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg'],
+    ['color-tv-hd', 'mangal-lakshmi', 'Mangal Lakshmi', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg'],
+    ['color-tv-hd', 'shiv-shakti', 'Shiv Shakti', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg'],
+    ['color-tv-hd', 'laughter-chefs', 'Laughter Chefs', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg'],
+    ['sab-tv-hd', 'pushpa-impossible', 'Pushpa Impossible', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg'],
+    ['sab-tv-hd', 'wagle-ki-duniya', 'Wagle Ki Duniya', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg'],
+    ['sab-tv-hd', 'tenali-rama', 'Tenali Rama', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sab-Tv.jpg'],
+    ['sony-tv', 'indian-idol', 'Indian Idol', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sony-Tv.jpg'],
+    ['sony-tv', 'celebrity-masterchef', 'MasterChef India', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Sony-Tv.jpg'],
+    ['star-plus', 'advocate-anjali-awasthi', 'Advocate Anjali Awasthi', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Star-Plus.jpg'],
+    ['zee-tv', 'vasudha', 'Vasudha', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg'],
+    ['zee-tv', 'jagriti', 'Jagriti', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Zee-Tv.jpg'],
+    ['color-tv-hd', 'megha-barsenge', 'Megha Barsenge', 'https://www.desi-serials.to/wp-content/uploads/2020/08/Colors-TV.jpg']
+].map(([ch, sl, name, poster]) => {
+    const chLabel = ch.replace(/-hd(episodes)?/g, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    return {
+        id: `native:ds:${ch}:${sl}`,
+        name,
+        type: 'series',
+        poster,
+        background: poster,
+        imdbRating: '8.5',
+        description: `${name} (${chLabel}) • Daily Hindi TV Serial HD Episodes`,
+        cat: 'SERIES',
+        channelName: chLabel,
+        isWebPlayable: true
+    };
+});
+
 async function getNativeDesiSerialsCatalog() {
     const now = Date.now();
-    if (cachedDesiSerials && (now - lastDesiSerialsFetch < 1800000)) {
+    if (cachedDesiSerials && cachedDesiSerials.length > 0 && (now - lastDesiSerialsFetch < 1800000)) {
         return cachedDesiSerials;
     }
+    const items = [...DESI_SERIALS_CURATED];
+    const seen = new Set(DESI_SERIALS_CURATED.map(it => it.id.split(':').slice(2).join('/')));
     try {
-        const html = await fetchTextSimple(`${DESI_SERIALS_BASE}/`, 10000);
-        // Extract any show thumbnail images present on homepage
+        const html = await fetchTextSimple(`${DESI_SERIALS_BASE}/`, 8000);
         const imgUrls = [...new Set((html.match(/https?:\/\/(?:www\.)?desi-serials\.to\/wp-content\/uploads\/[^"'\s]+\.(?:jpg|jpeg|png|webp)/gi) || []))];
-
-        const items = [];
-        const seen = new Set();
         const regex = /<a[^>]+href="(https:\/\/www\.desi-serials\.to\/watch-online\/([a-z0-9-]+)\/([a-z0-9-]+)\/)"[^>]*>([^<]{2,80})<\/a>/gi;
         let m;
         while ((m = regex.exec(html)) !== null) {
@@ -1330,15 +1408,12 @@ async function getNativeDesiSerialsCatalog() {
                 isWebPlayable: true
             });
         }
-        if (items.length > 0) {
-            cachedDesiSerials = items;
-            lastDesiSerialsFetch = now;
-        }
-        return items.length > 0 ? items : (cachedDesiSerials || []);
     } catch (e) {
-        console.error('DesiSerials catalog error:', e.message);
-        return cachedDesiSerials || [];
+        console.warn('DesiSerials live scrape fallback to curated:', e.message);
     }
+    cachedDesiSerials = items;
+    lastDesiSerialsFetch = now;
+    return items;
 }
 
 const desiSerialMetaCache = new Map();
@@ -1784,7 +1859,7 @@ async function getNativeHDHub4uCatalog() {
     return cachedHDHubCatalog || [];
 }
 
-async function getNativeHDHub4uStreams(slug) {
+async function getNativeHDHub4uStreams(slug, host = '') {
     try {
         const domains = await getLiveDomains();
         const baseDomain = domains.HDHUB4u || 'https://new11.hdhub4u.cl';
@@ -1793,13 +1868,14 @@ async function getNativeHDHub4uStreams(slug) {
 
         const streams = [];
 
-        // 1. Direct HLS 1080p via hdstream4u / hubstream player unpacker
+        // 1. Direct HLS 1080p via hdstream4u / hubstream player unpacker (proxied with Referer/UA to prevent 403!)
         const streamLinkMatch = pageHtml.match(/https?:\/\/(?:[a-zA-Z0-9-]+\.)?(?:hdstream4u|hubstream)\.[a-z]+\/file\/[a-zA-Z0-9]+/i);
         if (streamLinkMatch) {
             try {
                 const streamUrl = streamLinkMatch[0];
+                const hdUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
                 const streamPageHtml = await fetchHtml(streamUrl, {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+                    'User-Agent': hdUa,
                     'Referer': moviePageUrl
                 }, 5000);
 
@@ -1810,10 +1886,15 @@ async function getNativeHDHub4uStreams(slug) {
                         if (unpacked) {
                             const m3u8Match = unpacked.match(/https?:\/\/[^\s"']+\.m3u8[^\s"']*/);
                             if (m3u8Match) {
+                                const isSecure = host && !host.includes('localhost') && !host.includes('127.0.0.1');
+                                const proto = isSecure ? 'https' : 'http';
+                                const proxiedM3u8 = host
+                                    ? `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(m3u8Match[0])}&referer=${encodeURIComponent(streamUrl)}&ua=${encodeURIComponent(hdUa)}`
+                                    : m3u8Match[0];
                                 streams.push({
-                                    name: '⚡ HDHub4u [Direct 1080p HLS]',
-                                    title: 'Full HD 1080p • Multi-Audio (Hindi / English / Tamil / Telugu)',
-                                    url: m3u8Match[0],
+                                    name: '⚡ [In-App Player] HDHub4u 1080p HLS',
+                                    title: 'Full HD 1080p • Multi-Audio (Hindi / Gujarati / English)',
+                                    url: proxiedM3u8,
                                     isWebPlayable: true,
                                     behaviorHints: {
                                         notWebReady: false
@@ -2204,6 +2285,53 @@ async function getNativeUHDMoviesCatalog(query = '') {
         console.error('Error fetching UHDMovies catalog:', err.message);
         return [];
     }
+}
+
+async function resolveByTitleMultiEngine(rawSlug, preferSeries = false) {
+    const clean = (rawSlug || '')
+        .replace(/^series\//i, '')
+        .replace(/^download-/i, '')
+        .replace(/-(?:19|20)\d{2}[\s\S]*$/i, '')
+        .replace(/-(?:dual-audio|hindi|gujarati|web-dl|webrip|bluray|2160p|1080p|720p|480p|4k|season)[\s\S]*$/i, '')
+        .replace(/-/g, ' ')
+        .trim();
+    if (!clean) return { streams: [] };
+    const shortQ = clean.split(/\s+/).slice(0, 3).join(' ');
+    const streams = [];
+
+    const [castleRes, mdriveRes] = await Promise.all([
+        (async () => {
+            try {
+                let matches = await getNativeCastleCatalog(clean, null);
+                if ((!matches || !matches.length) && shortQ !== clean) {
+                    matches = await getNativeCastleCatalog(shortQ, null);
+                }
+                if (matches && matches[0]) {
+                    const cParsed = parseCastleId(matches[0].id);
+                    if (cParsed) {
+                        const cStreams = await getNativeCastleStreams(cParsed.movieId, null);
+                        return cStreams?.streams || [];
+                    }
+                }
+            } catch (e) {}
+            return [];
+        })(),
+        (async () => {
+            if (preferSeries) return [];
+            try {
+                const md = await getNativeMoviesDriveCatalog(shortQ);
+                if (md && md[0] && md[0].id.startsWith('native:mdrive:')) {
+                    const mdSlug = md[0].id.slice('native:mdrive:'.length);
+                    const mdStreams = await getNativeMoviesDriveStreams(mdSlug);
+                    return mdStreams?.streams || [];
+                }
+            } catch (e) {}
+            return [];
+        })()
+    ]);
+
+    streams.push(...castleRes, ...mdriveRes);
+    return { streams };
 }
 
 // ========================================================
@@ -4274,16 +4402,22 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        // 💎 Legacy CNC HDHub4u & VegaMovies IDs -> Native Direct Resolver (Zero CNCVerse)
-        if (rawId.startsWith('cnc:SERIdWI0') || rawId.startsWith('cnc:VmVnYU1vdmllcw')) {
+        // 💎 Legacy CNC HDHub4u, VegaMovies & RogMovies IDs -> Native Direct Resolver (Zero CNCVerse)
+        if (rawId.startsWith('cnc:SERIdWI0') || rawId.startsWith('cnc:VmVnYU1vdmllcw') || rawId.startsWith('cnc:Um9nbW92aWVz')) {
             try {
                 const decodedUrl = Buffer.from(rawId.split(':')[1] || '', 'base64').toString('utf8');
                 const urlPart = decodedUrl.includes('::') ? decodedUrl.split('::')[1] : decodedUrl;
                 const slug = urlPart.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/\/+$/, '');
                 if (slug) {
-                    const result = rawId.startsWith('cnc:SERIdWI0')
-                        ? await getNativeHDHub4uStreams(slug)
-                        : await getNativeVegaMoviesStreams(slug);
+                    let result = { streams: [] };
+                    if (rawId.startsWith('cnc:SERIdWI0')) {
+                        result = await getNativeHDHub4uStreams(slug, host);
+                    } else if (rawId.startsWith('cnc:VmVnYU1vdmllcw')) {
+                        result = await getNativeVegaMoviesStreams(slug);
+                    }
+                    if (!result?.streams?.length) {
+                        result = await resolveByTitleMultiEngine(slug, false);
+                    }
                     if (result && Array.isArray(result.streams) && result.streams.length > 0) {
                         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
                         res.end(JSON.stringify(result));
@@ -4421,7 +4555,10 @@ const server = http.createServer(async (req, res) => {
 
         if (rawId.startsWith('native:hdhub:')) {
             const slug = rawId.replace('native:hdhub:', '');
-            const result = await getNativeHDHub4uStreams(slug);
+            let result = await getNativeHDHub4uStreams(slug, host);
+            if (!result?.streams?.length) {
+                result = await resolveByTitleMultiEngine(slug, false);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
             return;
@@ -4437,7 +4574,48 @@ const server = http.createServer(async (req, res) => {
 
         if (rawId.startsWith('native:uhd:')) {
             const slug = rawId.replace('native:uhd:', '');
-            const result = await getNativeVegaMoviesStreams(slug);
+            let result = await getNativeVegaMoviesStreams(slug);
+            if (!result?.streams?.length) {
+                result = await resolveByTitleMultiEngine(slug, false);
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        if (rawId.startsWith('native:toonstream:')) {
+            const slug = rawId.replace('native:toonstream:', '');
+            const cleanToon = slug.replace(/^series\//i, '').replace(/-/g, ' ').trim();
+            let result = { streams: [] };
+            try {
+                const aniCatalog = await getNativeAniKotoCatalog();
+                const qWords = cleanToon.toLowerCase().split(/\s+/).slice(0, 2).join(' ');
+                const match = aniCatalog.find(a => (a.name || '').toLowerCase().includes(qWords));
+                if (match) {
+                    const aniSlug = match.id.replace(/^native:(?:anikoto|anime|cartoon):/, '');
+                    const aniRaw = await getNativeAniKotoStreams(aniSlug);
+                    const aniStreams = Array.isArray(aniRaw?.streams) ? aniRaw.streams : [];
+                    const isSecureT = host && !host.includes('localhost') && !host.includes('127.0.0.1');
+                    const protoT = isSecureT ? 'https' : 'http';
+                    const defaultUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+                    result = {
+                        streams: aniStreams.map(s => {
+                            const su = (s.url || '').trim();
+                            const rh = s.behaviorHints?.proxyHeaders?.request || {};
+                            const ref = rh.Referer || rh.referer || 'https://megaplay.buzz/';
+                            const ua = rh['User-Agent'] || rh['user-agent'] || defaultUa;
+                            return {
+                                ...s,
+                                url: su.startsWith('http') ? `${protoT}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(su)}&referer=${encodeURIComponent(ref)}&ua=${encodeURIComponent(ua)}` : su,
+                                isWebPlayable: true
+                            };
+                        })
+                    };
+                }
+            } catch (e) {}
+            if (!result.streams.length) {
+                result = await resolveByTitleMultiEngine(slug, true);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
             return;
@@ -4709,14 +4887,14 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         if (pathname.includes('native_live_tv')) {
-            const rawMetas = await getNativeLiveTVCatalog();
+            const rawMetas = await getNativeLiveTVCatalog(host);
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
             return;
         }
         if (pathname.includes('native_live_sports_tv')) {
-            const rawMetas = await getNativeSportsCatalog();
+            const rawMetas = await getNativeSportsCatalog(host);
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
@@ -4771,14 +4949,14 @@ const server = http.createServer(async (req, res) => {
         }
         // 🚀 Native CNC-Free Routing for Live Sports, Live TV, HDHub4u, VegaMovies, Toonix
         if (pathname.includes('cnc_SportzX') || pathname.includes('cnc_PlayZTV') || pathname.includes('cnc_PlayFy') || pathname.includes('cnc_LivXow') || pathname.includes('cnc_SKTech')) {
-            const rawMetas = await getNativeSportsCatalog();
+            const rawMetas = await getNativeSportsCatalog(host);
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
             return;
         }
         if (pathname.includes('cnc_JIOTV') || pathname.includes('cnc_SUNNXT')) {
-            const rawMetas = await getNativeLiveTVCatalog();
+            const rawMetas = await getNativeLiveTVCatalog(host);
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));

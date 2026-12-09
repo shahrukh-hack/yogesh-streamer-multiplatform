@@ -2413,7 +2413,7 @@
                     <div class="match-desc">International Cricket & Highlights</div>
                     <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
                 </div>
-                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://mumbai-edge.smartplaytv.in/ddsports/live/ddsports.m3u8', 'DD Sports 1 HD')">
+                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://cdn.pishow.tv/ott/live/1161/master.m3u8', 'DD Sports 1 HD')">
                     <div class="match-badge" style="background: rgba(16,185,129,0.25); color:#34d399;">🇮🇳 NATIONAL LIVE</div>
                     <div class="match-teams">
                         <span class="team-name">DD Sports</span>
@@ -4313,19 +4313,12 @@
             grid.innerHTML = '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
             try {
                 let targets = sourceId === 'ALL'
-                    ? [
-                        'cnc_SportzXLiveEvents_tv',
-                        'cnc_PlayFyLiveEvents_tv',
-                        'cnc_PlayZTVLiveEvents_tv',
-                        'cnc_LivXowLiveEvents_tv',
-                        'cnc_SKTechLiveEvents_tv'
-                      ]
+                    ? ['native_live_sports_tv']
                     : [sourceId];
                 allLoadedSports = [];
                 const fetchPromises = targets.map(async catId => {
                     const eps = [
-                        `${API_BASE}/catalog/tv/${catId}.json`,
-                        `https://cncverse.dpdns.org/catalog/tv/${catId}.json`
+                        `${API_BASE}/catalog/tv/${catId}.json`
                     ];
                     for (const u of eps) {
                         try {
@@ -4795,7 +4788,7 @@
                 else if (uLow.includes('tapmad.com')) ref = 'https://tapmad.com/';
                 else if (uLow.includes('tamashaweb.com')) ref = 'https://tamashaweb.com/';
                 else if (uLow.includes('fancode.com')) ref = 'https://fancode.com/';
-                else if (uLow.includes('hscow.com') || uLow.includes('hlowb.com')) ref = 'https://api.hlowb.com/';
+                else if (uLow.includes('d2l4ar6y3mrs4k.cloudfront.net')) ref = 'https://abpasmita.abplive.com/';
                 else if (uLow.includes('kisskh')) ref = 'https://kisskh.is/';
                 else if (uLow.includes('toonix')) ref = 'https://toonix.bond/';
                 else if (uLow.includes('movie-box.co')) ref = 'https://movie-box.co/';
@@ -4859,16 +4852,44 @@
                 if (id && (id.includes('CastleTV') || id.includes('series') || type === 'series' || id.includes('Season'))) {
                     effectiveType = 'series';
                 }
+                // Rich Multi-Season & Episode / Chapter Picker via /meta/series/
+                const isRichMetaSeries = type === 'series' && id && (
+                    id.startsWith('native:castle:') || id.startsWith('cnc:Q2FzdGxlVFY') ||
+                    id.startsWith('native:mb:') || id.startsWith('native:mbep:') ||
+                    id.startsWith('native:ds:') || id.startsWith('native:dsep:') ||
+                    id.startsWith('native:ab:') || id.startsWith('native:abch:')
+                );
+                if (isRichMetaSeries) {
+                    const isChildEp = id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || (id.startsWith('native:castle:') && id.split(':').length >= 4);
+                    if (!isChildEp) {
+                        window.activeSeriesRootId = id;
+                        window.activeSeriesRootTitle = cleanTitle(title);
+                    }
+                }
+                const metaPromise = (async () => {
+                    if (!isRichMetaSeries || !window.activeSeriesRootId) return null;
+                    window.seriesMetaCache = window.seriesMetaCache || {};
+                    if (window.seriesMetaCache[window.activeSeriesRootId]) return window.seriesMetaCache[window.activeSeriesRootId];
+                    try {
+                        const mr = await fetch(`${API_BASE}/meta/series/${encodeURIComponent(window.activeSeriesRootId)}.json`);
+                        const md = await mr.json();
+                        if (md?.meta?.videos?.length) {
+                            window.seriesMetaCache[window.activeSeriesRootId] = md.meta;
+                            return md.meta;
+                        }
+                    } catch (e) {}
+                    return null;
+                })();
+
                 let streams = [];
-                // 1. Primary Query with upstream failover & series/tv auto-detection
+                // 1. Primary Query
                 const streamEndpoints = [
-                    `${API_BASE}/stream/${effectiveType}/${encodeURIComponent(id)}.json`,
-                    `https://cncverse.dpdns.org/stream/${effectiveType}/${encodeURIComponent(id)}.json`
+                    `${API_BASE}/stream/${effectiveType}/${encodeURIComponent(id)}.json`
                 ];
                 for (const ep of streamEndpoints) {
                     try {
                         const controller = new AbortController();
-                        const tId = setTimeout(() => controller.abort(), 12000);
+                        const tId = setTimeout(() => controller.abort(), 14000);
                         const res = await fetch(ep, { signal: controller.signal });
                         clearTimeout(tId);
                         if (res.ok) {
@@ -4879,6 +4900,35 @@
                             }
                         }
                     } catch(e) {}
+                }
+                const richMeta = await metaPromise;
+                if (richMeta && Array.isArray(richMeta.videos) && richMeta.videos.length > 0) {
+                    const seasons = [...new Set(richMeta.videos.map(v => Number(v.season) || 1))].sort((a, b) => a - b);
+                    const activeVid = richMeta.videos.find(v => v.id === id) || richMeta.videos[0];
+                    const curSeason = window.selectedPickerSeason && seasons.includes(window.selectedPickerSeason)
+                        ? window.selectedPickerSeason
+                        : (Number(activeVid?.season) || seasons[0] || 1);
+                    const epsForSeason = richMeta.videos.filter(v => (Number(v.season) || 1) === curSeason);
+                    const rootTitleSafe = escapeHtml(window.activeSeriesRootTitle || cleanTitle(title));
+                    const seasonOpts = seasons.length > 1
+                        ? `<select class="source-select" style="padding:3px 8px; font-size:11px; margin-right:8px;" onchange="window.selectedPickerSeason=Number(this.value); const firstV=(window.seriesMetaCache[window.activeSeriesRootId]?.videos||[]).find(x=>(Number(x.season)||1)===Number(this.value)); if(firstV){openStreamPicker('series', firstV.id, '${rootTitleSafe} • '+firstV.title, firstV.episode||1);}">${seasons.map(sn => `<option value="${sn}" ${sn === curSeason ? 'selected' : ''}>Season ${sn}</option>`).join('')}</select>`
+                        : '';
+                    epSelectorHtml = `
+                        <div style="margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
+                                <span style="font-size: 11px; font-weight: 700; color: var(--gold); text-transform: uppercase;">Select Episode / Chapter (${epsForSeason.length}):</span>
+                                ${seasonOpts}
+                            </div>
+                            <div style="display: flex; gap: 6px; overflow-x: auto; padding: 4px 0;">
+                                ${epsForSeason.map((v, i) => {
+                                    const isAct = (v.id === id) || (!id.includes('ep:') && !id.includes('ch:') && id.split(':').length < 4 && i === 0);
+                                    const lbl = v.title && v.title.length <= 24 ? escapeHtml(v.title) : `Ep ${v.episode || (i + 1)}`;
+                                    const fullLbl = escapeHtml(`${window.activeSeriesRootTitle || cleanTitle(title)} • ${v.title || ('Ep ' + (i + 1))}`);
+                                    return `<button type="button" class="chip-pill ${isAct ? 'active' : ''} focusable" style="padding: 5px 11px; font-size: 11px; white-space:nowrap;" onclick="window.selectedPickerSeason=${curSeason}; openStreamPicker('series', '${v.id}', '${fullLbl}', ${v.episode || (i + 1)})">${lbl}</button>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
                 }
                 // 2. Intelligent Auto-Fallback: Query other candidate types if 0 streams returned
                 if (streams.length === 0) {
@@ -5494,6 +5544,15 @@
                     if (data.fatal) {
                         switch (data.type) {
                             case Hls.ErrorTypes.NETWORK_ERROR:
+                                if ((data.details === 'manifestLoadError' || hlsNetworkRetries === 0) && currentPlayingUrl && !currentPlayingUrl.includes('/proxy/stream') && currentPlayingUrl.startsWith('http')) {
+                                    const proxiedFallback = `${API_BASE}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(currentPlayingUrl)}`;
+                                    console.warn('HLS CORS/Network block detected — auto-routing via CORS proxy:', proxiedFallback);
+                                    hlsNetworkRetries++;
+                                    currentPlayingUrl = proxiedFallback;
+                                    currentHlsEngine.loadSource(proxiedFallback);
+                                    currentHlsEngine.startLoad();
+                                    break;
+                                }
                                 if (hlsNetworkRetries < 2) {
                                     hlsNetworkRetries++;
                                     console.warn(`HLS Network drop, retrying segment load (attempt ${hlsNetworkRetries})...`);
