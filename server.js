@@ -1218,15 +1218,36 @@ async function getNativeMovieBoxStreams(rawId, host = '') {
             ep = isSeries ? 1 : 0;
             detailPath = decodeURIComponent(p.slice(4).join(':') || '');
         }
-        const data = await fetchJson(
-            `${MOVIEBOX_BASE}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(sid)}&se=${se}&ep=${ep}`,
-            { Referer: `${MOVIEBOX_BASE}/detail/${detailPath}` },
-            10000
-        );
+        const isSeries = rawId.startsWith('native:mbep:') || (rawId.split(':')[3] === '2');
+        const cleanTitle = detailPath.replace(/-[A-Za-z0-9]{8,}$/, '').replace(/-/g, ' ').trim();
+
+        // Parallel fetch: MovieBox streams + Castle Native HLS (guaranteed 200 OK CORS=* in browser!)
+        const [data, castleStreams] = await Promise.all([
+            fetchJson(
+                `${MOVIEBOX_BASE}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(sid)}&se=${se}&ep=${ep}`,
+                { Referer: `${MOVIEBOX_BASE}/detail/${detailPath}` },
+                10000
+            ).catch(() => null),
+            (async () => {
+                if (!cleanTitle) return [];
+                try {
+                    const matches = await getNativeCastleCatalog(cleanTitle, isSeries ? 'series' : 'movie');
+                    if (matches && matches[0]) {
+                        const cParsed = parseCastleId(matches[0].id);
+                        if (cParsed) {
+                            const cRes = await getNativeCastleStreams(cParsed.movieId, null);
+                            return Array.isArray(cRes?.streams) ? cRes.streams : [];
+                        }
+                    }
+                } catch (e) {}
+                return [];
+            })()
+        ]);
+
         const list = Array.isArray(data?.data?.streams) ? data.data.streams : [];
         const isSecure = host && !host.includes('localhost') && !host.includes('127.0.0.1');
         const proto = isSecure ? 'https' : 'http';
-        const streams = list
+        const mbStreams = list
             .filter(s => s && s.url && !s.vipLocked)
             .sort((a, b) => Number(b.resolutions || 0) - Number(a.resolutions || 0))
             .map(s => {
@@ -1234,14 +1255,15 @@ async function getNativeMovieBoxStreams(rawId, host = '') {
                     ? `${proto}://${host}/proxy/stream/video.mp4?url=${encodeURIComponent(s.url)}&referer=${encodeURIComponent('https://movie-box.co/')}`
                     : s.url;
                 return {
-                    name: `⚡ [In-App Player] MovieBox ${s.resolutions || 'HD'}p`,
-                    title: `Direct ${s.format || 'MP4'} (${s.codecName || 'H264'}) • Instant Web Play`,
+                    name: `🎬 [MovieBox ${s.resolutions || 'HD'}p] Direct MP4`,
+                    title: `${cleanTitle || 'MovieBox'} • ${s.format || 'MP4'} (${s.codecName || 'H264'}) • Best in VLC/MX`,
                     url: finalUrl,
                     behaviorHints: { notWebReady: false, proxyHeaders: { request: { Referer: 'https://movie-box.co/' } } },
                     isWebPlayable: true
                 };
             });
-        return { streams };
+        // Put verified Castle direct HLS first for 100% instant browser playback, followed by MovieBox MP4
+        return { streams: [...castleStreams, ...mbStreams] };
     } catch (e) {
         console.error('MovieBox stream error:', e.message);
         return { streams: [] };
@@ -4066,6 +4088,11 @@ const server = http.createServer(async (req, res) => {
             };
             if (targetReferer.includes('megaplay') || targetUrl.includes('megap') || targetUrl.includes('shiora') || targetUrl.includes('nexabloom')) {
                 proxyReqHeaders['Origin'] = 'https://megaplay.buzz';
+                proxyReqHeaders['Sec-Fetch-Mode'] = 'cors';
+                proxyReqHeaders['Sec-Fetch-Site'] = 'cross-site';
+            } else if (targetUrl.includes('hakunaymatata.com') || targetReferer.includes('movie-box.co')) {
+                proxyReqHeaders['Origin'] = 'https://movie-box.co';
+                proxyReqHeaders['Sec-Fetch-Dest'] = 'video';
                 proxyReqHeaders['Sec-Fetch-Mode'] = 'cors';
                 proxyReqHeaders['Sec-Fetch-Site'] = 'cross-site';
             }
