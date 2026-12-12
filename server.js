@@ -883,7 +883,14 @@ async function getNativeCastleCatalog(searchQuery = '', typeFilter = null) {
     }
 }
 
+const castleMetaCache = new Map();
+
 async function getNativeCastleMeta(movieId, requestedType = 'movie') {
+    const cacheKey = `${movieId}:${requestedType}`;
+    const cached = castleMetaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 2700000)) { // 45 mins TTL cache
+        return cached.data;
+    }
     try {
         const resp = await castleApiCall(
             'GET',
@@ -943,7 +950,7 @@ async function getNativeCastleMeta(movieId, requestedType = 'movie') {
             }
         }
 
-        return {
+        const metaObj = {
             id: `native:castle:${movieId}`,
             type: isSeries ? 'series' : (requestedType === 'other' ? 'movie' : requestedType),
             name: det.title,
@@ -955,6 +962,12 @@ async function getNativeCastleMeta(movieId, requestedType = 'movie') {
             genres: Array.isArray(det.tags) ? det.tags.map(t => t.name || t).filter(Boolean) : [],
             videos: videos.length > 0 ? videos : undefined
         };
+        if (castleMetaCache.size > 300) {
+            const firstKey = castleMetaCache.keys().next().value;
+            if (firstKey) castleMetaCache.delete(firstKey);
+        }
+        castleMetaCache.set(cacheKey, { ts: Date.now(), data: metaObj });
+        return metaObj;
     } catch (err) {
         console.error(`Native Castle meta error (${movieId}):`, err.message);
         return null;
@@ -1180,7 +1193,13 @@ async function getNativeMovieBoxCatalog(typeFilter = 'movie', searchQuery = '') 
     return typeFilter ? list.filter(m => m.type === typeFilter) : list;
 }
 
+const movieBoxMetaCache = new Map();
+
 async function getNativeMovieBoxMeta(rawId) {
+    const cached = movieBoxMetaCache.get(rawId);
+    if (cached && (Date.now() - cached.ts < 2700000)) { // 45 mins TTL cache
+        return cached.data;
+    }
     // Format: native:mb:<subjectId>:<subjectType>:<encodedDetailPath>
     const parts = rawId.split(':');
     const sid = parts[2] || '';
@@ -1220,7 +1239,7 @@ async function getNativeMovieBoxMeta(rawId) {
                 }
             }
         }
-        return {
+        const metaObj = {
             id: rawId,
             type: isSeries ? 'series' : 'movie',
             name: sub.title || 'MovieBox Title',
@@ -1231,6 +1250,12 @@ async function getNativeMovieBoxMeta(rawId) {
             description: sub.description || `${sub.title || ''} • MovieBox Direct HD MP4`,
             videos: videos.length > 0 ? videos : undefined
         };
+        if (movieBoxMetaCache.size > 300) {
+            const firstKey = movieBoxMetaCache.keys().next().value;
+            if (firstKey) movieBoxMetaCache.delete(firstKey);
+        }
+        movieBoxMetaCache.set(rawId, { ts: Date.now(), data: metaObj });
+        return metaObj;
     } catch (e) {
         return null;
     }
@@ -1825,7 +1850,13 @@ async function getNativeAudiobooksCatalog(searchQuery = '') {
     }
 }
 
+const librivoxMetaCache = new Map();
+
 async function getNativeAudiobookMeta(bookId) {
+    const cached = librivoxMetaCache.get(bookId);
+    if (cached && (Date.now() - cached.ts < 3600000)) { // 60 mins TTL cache
+        return cached.data;
+    }
     try {
         const data = await fetchJson(`https://librivox.org/api/feed/audiobooks/?format=json&coverart=1&id=${encodeURIComponent(bookId)}&extended=1`, {}, 12000);
         const b = Array.isArray(data?.books) ? data.books[0] : null;
@@ -1840,7 +1871,7 @@ async function getNativeAudiobookMeta(bookId) {
             episode: Number(s.section_number) || (idx + 1),
             thumbnail: poster
         }));
-        return {
+        const metaObj = {
             id: `native:ab:${bookId}`,
             type: 'series',
             name: b.title,
@@ -1849,6 +1880,12 @@ async function getNativeAudiobookMeta(bookId) {
             description: (b.description || '').replace(/<[^>]+>/g, '').trim() || `${b.title} • LibriVox Audiobook`,
             videos
         };
+        if (librivoxMetaCache.size > 200) {
+            const firstKey = librivoxMetaCache.keys().next().value;
+            if (firstKey) librivoxMetaCache.delete(firstKey);
+        }
+        librivoxMetaCache.set(bookId, { ts: Date.now(), data: metaObj });
+        return metaObj;
     } catch (e) {
         return null;
     }
@@ -3438,8 +3475,97 @@ async function getNativeAniKotoStreams(rawSlug) {
 
 const getNativeAnimeWorldStreams = getNativeAniKotoStreams;
 
+const animeMetaCache = new Map();
+
+async function getNativeAnimeEpisodesMeta(prefix, rawSlug, baseItem = null) {
+    const cleanSlug = String(rawSlug || '').split(':')[0].replace(/\.json$/i, '').trim();
+    const cacheKey = `${prefix}:${cleanSlug}`;
+    const cached = animeMetaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 3600000)) { // 60 mins TTL cache
+        return cached.data;
+    }
+
+    const poster = baseItem?.poster || BRAND_LOGO;
+    const name = baseItem?.name || cleanSlug.replace(/^series\//i, '').replace(/-/g, ' ');
+    let videos = [];
+
+    try {
+        const domains = await getLiveDomains();
+        const baseDomain = domains.anikoto || 'https://anikototv.to';
+        let targetAniSlug = cleanSlug;
+
+        if (prefix !== 'native:anikoto' && prefix !== 'native:anime') {
+            const qKeyword = cleanSlug.replace(/^series\//i, '').replace(/-/g, ' ').trim();
+            const searchHtml = await fetchHtml(`${baseDomain}/filter?keyword=${encodeURIComponent(qKeyword)}`).catch(() => '');
+            const m = /href="https?:\/\/[^\/]+\/watch\/([^"/?]+)/i.exec(searchHtml);
+            if (m && m[1]) targetAniSlug = m[1];
+        }
+
+        const watchUrl = `${baseDomain}/watch/${targetAniSlug}`;
+        const watchHtml = await fetchHtml(watchUrl).catch(() => '');
+        const idMatch = /data-id="([0-9]+)"/i.exec(watchHtml);
+        if (idMatch) {
+            const epListRes = await fetchJson(`${baseDomain}/ajax/episode/list/${idMatch[1]}`, {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Referer': watchUrl
+            }).catch(() => null);
+            const epHtml = epListRes?.result || '';
+            const tagRe = /<a\s+[^>]*data-num="([0-9]+)"[^>]*>/gi;
+            const seenEp = new Set();
+            let tm;
+            while ((tm = tagRe.exec(epHtml)) !== null && videos.length < 200) {
+                const epNum = Number(tm[1]);
+                if (!epNum || seenEp.has(epNum)) continue;
+                seenEp.add(epNum);
+                const tagStr = tm[0];
+                const titleAttr = /title="([^"]+)"/i.exec(tagStr);
+                const rawEpTitle = titleAttr ? titleAttr[1].replace(/&#039;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim() : '';
+                videos.push({
+                    id: `${prefix}:${cleanSlug}:1:${epNum}`,
+                    title: rawEpTitle && !/^\d+$/.test(rawEpTitle) ? `Episode ${epNum} — ${rawEpTitle}` : `Episode ${epNum}`,
+                    season: 1,
+                    episode: epNum,
+                    thumbnail: poster
+                });
+            }
+        }
+    } catch (e) {}
+
+    if (videos.length === 0) {
+        for (let ep = 1; ep <= 12; ep++) {
+            videos.push({
+                id: `${prefix}:${cleanSlug}:1:${ep}`,
+                title: `Episode ${ep}`,
+                season: 1,
+                episode: ep,
+                thumbnail: poster
+            });
+        }
+    }
+
+    const metaObj = {
+        ...(baseItem || {}),
+        id: `${prefix}:${cleanSlug}`,
+        type: 'series',
+        name,
+        poster,
+        background: baseItem?.background || poster,
+        description: baseItem?.description || `${name} • Instant In-App HD Stream`,
+        videos
+    };
+    if (animeMetaCache.size > 200) {
+        const firstKey = animeMetaCache.keys().next().value;
+        if (firstKey) animeMetaCache.delete(firstKey);
+    }
+    animeMetaCache.set(cacheKey, { ts: Date.now(), data: metaObj });
+    return metaObj;
+}
+
 async function getNativeCartoonStreams(rawSlug) {
-    const slug = (rawSlug || '').replace('native:cartoon:', '').toLowerCase();
+    const rawClean = (rawSlug || '').replace('native:cartoon:', '');
+    const parts = rawClean.split(':');
+    const slug = (parts[0] || '').toLowerCase();
+    const epSuffix = parts.length >= 3 ? `:${parts[1]}:${parts[2]}` : (parts.length === 2 ? `:1:${parts[1]}` : '');
     const keywordMap = {
         'doraemon': 'doraemon',
         'pokemon': 'pokemon',
@@ -3473,11 +3599,11 @@ async function getNativeCartoonStreams(rawSlug) {
         const match = /href="https?:\/\/[^\/]+\/watch\/([^"/?]+)/i.exec(searchHtml);
         if (match) {
             const matchedSlug = match[1];
-            return await getNativeAniKotoStreams(matchedSlug);
+            return await getNativeAniKotoStreams(`${matchedSlug}${epSuffix}`);
         }
     } catch(e) {}
 
-    return await getNativeAniKotoStreams(slug);
+    return await getNativeAniKotoStreams(`${slug}${epSuffix}`);
 }
 
 async function getRebrandedManifest() {
@@ -4784,7 +4910,10 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (rawId.startsWith('native:toonstream:')) {
-            const slug = rawId.replace('native:toonstream:', '');
+            const rawToon = rawId.replace('native:toonstream:', '');
+            const toonParts = rawToon.split(':');
+            const slug = toonParts[0] || '';
+            const epSuffix = toonParts.length >= 3 ? `:${toonParts[1]}:${toonParts[2]}` : (toonParts.length === 2 ? `:1:${toonParts[1]}` : '');
             const cleanToon = slug.replace(/^series\//i, '').replace(/-/g, ' ').trim();
             let result = { streams: [] };
             try {
@@ -4793,7 +4922,7 @@ const server = http.createServer(async (req, res) => {
                 const match = aniCatalog.find(a => (a.name || '').toLowerCase().includes(qWords));
                 if (match) {
                     const aniSlug = match.id.replace(/^native:(?:anikoto|anime|cartoon):/, '');
-                    const aniRaw = await getNativeAniKotoStreams(aniSlug);
+                    const aniRaw = await getNativeAniKotoStreams(`${aniSlug}${epSuffix}`);
                     const aniStreams = Array.isArray(aniRaw?.streams) ? aniRaw.streams : [];
                     const isSecureT = host && !host.includes('localhost') && !host.includes('127.0.0.1');
                     const protoT = isSecureT ? 'https' : 'http';
@@ -5405,16 +5534,17 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ meta: item }));
             return;
         }
-        if (pathname.includes('native:toonstream:')) {
-            const slug = pathname.split('native:toonstream:')[1].replace('.json', '');
+        if (decodedMetaPath.includes('native:toonstream:')) {
+            const slug = decodedMetaPath.split('native:toonstream:')[1].replace('.json', '').split(':')[0];
             const metas = await getNativeToonstreamCatalog(slug);
-            const item = metas.find(m => m.id === `native:toonstream:${slug}`) || {
+            const baseItem = metas.find(m => m.id === `native:toonstream:${slug}`) || {
                 id: `native:toonstream:${slug}`,
-                name: slug.replace(/-/g, ' '),
+                name: slug.replace(/^series\//i, '').replace(/-/g, ' '),
                 type: 'series'
             };
+            const meta = await getNativeAnimeEpisodesMeta('native:toonstream', slug, baseItem);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ meta: item }));
+            res.end(JSON.stringify({ meta }));
             return;
         }
         if (pathname.includes('native:vega:')) {
@@ -5425,25 +5555,34 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ meta: item || null }));
             return;
         }
-        if (pathname.includes('native:cartoon:')) {
-            const slug = pathname.split('native:cartoon:')[1].replace('.json', '');
+        if (decodedMetaPath.includes('native:cartoon:')) {
+            const slug = decodedMetaPath.split('native:cartoon:')[1].replace('.json', '').split(':')[0];
             const catalog = await getNativeCartoonsCatalog();
-            const item = catalog.find(m => m.id === `native:cartoon:${slug}`);
-            if (item) {
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-                res.end(JSON.stringify({ meta: item }));
-                return;
-            }
+            const baseItem = catalog.find(m => m.id === `native:cartoon:${slug}`) || {
+                id: `native:cartoon:${slug}`,
+                name: slug.replace(/-/g, ' '),
+                type: 'series'
+            };
+            const meta = await getNativeAnimeEpisodesMeta('native:cartoon', slug, baseItem);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta }));
+            return;
         }
 
-        if (pathname.includes('native:anime:') || pathname.includes('native:anikoto:')) {
-            const slug = pathname.includes('native:anime:')
-                ? pathname.split('native:anime:')[1].replace('.json', '')
-                : pathname.split('native:anikoto:')[1].replace('.json', '');
+        if (decodedMetaPath.includes('native:anime:') || decodedMetaPath.includes('native:anikoto:')) {
+            const prefix = decodedMetaPath.includes('native:anime:') ? 'native:anime' : 'native:anikoto';
+            const slug = (decodedMetaPath.includes('native:anime:')
+                ? decodedMetaPath.split('native:anime:')[1]
+                : decodedMetaPath.split('native:anikoto:')[1]).replace('.json', '').split(':')[0];
             const catalog = await getNativeAniKotoCatalog();
-            const item = catalog.find(m => m.id === `native:anikoto:${slug}` || m.id === `native:anime:${slug}`);
+            const baseItem = catalog.find(m => m.id === `native:anikoto:${slug}` || m.id === `native:anime:${slug}`) || {
+                id: `${prefix}:${slug}`,
+                name: slug.replace(/-/g, ' '),
+                type: 'series'
+            };
+            const meta = await getNativeAnimeEpisodesMeta(prefix, slug, baseItem);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ meta: item || null }));
+            res.end(JSON.stringify({ meta }));
             return;
         }
         const afterPrefix = pathname.slice('/meta/'.length);

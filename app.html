@@ -57,17 +57,26 @@
             -webkit-overflow-scrolling: touch;
             overscroll-behavior-y: contain;
         }
+        html {
+            scroll-padding-top: calc(84px + env(safe-area-inset-top, 0px));
+            scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+        }
         body {
             background-color: var(--bg-main);
             color: var(--text-main);
             font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             overflow-x: hidden;
+            overflow-wrap: break-word;
             min-height: 100vh;
-            padding-bottom: calc(var(--bottom-nav-height) + 20px);
+            min-height: 100dvh;
+            padding-bottom: calc(var(--bottom-nav-height) + 24px + env(safe-area-inset-bottom, 0px));
             user-select: none;
             -webkit-font-smoothing: antialiased;
         }
-        @media (min-width: 860px) {
+        h1, h2, h3 {
+            text-wrap: balance;
+        }
+        @media (min-width: 768px) {
             body {
                 padding-bottom: 40px;
             }
@@ -81,17 +90,17 @@
         .focusable.focused {
             outline: 3px solid var(--gold) !important;
             outline-offset: 3px !important;
-            transform: scale(1.04) !important;
+            transform: scale(1.03) !important;
             box-shadow: 0 0 25px var(--gold-glow) !important;
             z-index: 50 !important;
         }
-        /* 🔝 LUXURY STICKY HEADER */
+        /* 🔝 LUXURY STICKY HEADER (IPHONE SAFE-AREA + TABLET 2-ROW + DESKTOP/TV INLINE) */
         header {
             position: sticky;
             top: 0;
             left: 0;
             right: 0;
-            min-height: 68px;
+            min-height: 64px;
             height: auto;
             background: rgba(7, 10, 18, 0.95);
             backdrop-filter: blur(20px);
@@ -100,8 +109,11 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 8px 20px;
-            gap: 12px;
+            padding-top: max(8px, env(safe-area-inset-top, 0px));
+            padding-bottom: 8px;
+            padding-left: max(14px, env(safe-area-inset-left, 0px));
+            padding-right: max(14px, env(safe-area-inset-right, 0px));
+            gap: 10px;
             flex-wrap: nowrap;
             z-index: 1000;
         }
@@ -157,11 +169,48 @@
             overflow-x: auto;
             scrollbar-width: none;
             flex-shrink: 1;
+            -webkit-overflow-scrolling: touch;
         }
         .header-nav-pills::-webkit-scrollbar {
             display: none;
         }
-        @media (min-width: 860px) {
+        /* Tablet (768px - 1199px): Clean 2-Row Header so 9 Tabs Never Clip */
+        @media (min-width: 768px) and (max-width: 1199px) {
+            header {
+                flex-wrap: wrap;
+                padding-left: max(20px, env(safe-area-inset-left, 0px));
+                padding-right: max(20px, env(safe-area-inset-right, 0px));
+                row-gap: 8px;
+            }
+            .brand-container {
+                order: 1;
+            }
+            .header-actions {
+                order: 2;
+                margin-left: auto;
+            }
+            .header-nav-pills {
+                display: flex;
+                order: 3;
+                width: 100%;
+                flex: 1 0 100%;
+                padding-top: 6px;
+                border-top: 1px solid rgba(255, 255, 255, 0.06);
+                justify-content: flex-start;
+                gap: 8px;
+            }
+            .nav-pill {
+                min-height: 40px;
+                padding: 8px 14px;
+                font-size: 13px;
+            }
+        }
+        /* Desktop & Smart TV (>= 1200px): Single-Row Wide Inline Header */
+        @media (min-width: 1200px) {
+            header {
+                padding-left: 24px;
+                padding-right: 24px;
+            }
             .header-nav-pills {
                 display: flex;
             }
@@ -218,24 +267,38 @@
             border-color: var(--border-gold);
             background: rgba(229, 169, 59, 0.1);
         }
-        /* 📱 FLOATING FROSTED BOTTOM DOCK (MOBILE) */
+        /* 📱 FLOATING FROSTED BOTTOM DOCK (IPHONE & PHONES < 768PX) */
         .bottom-nav-bar {
             position: fixed;
             bottom: 0;
             left: 0;
             right: 0;
-            height: var(--bottom-nav-height);
-            background: rgba(13, 19, 34, 0.94);
+            height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+            background: rgba(13, 19, 34, 0.95);
             backdrop-filter: blur(25px);
             -webkit-backdrop-filter: blur(25px);
             border-top: 1px solid var(--border-subtle);
             display: flex;
             align-items: center;
-            justify-content: space-around;
-            padding: 0 8px;
+            justify-content: flex-start;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            padding-top: 4px;
+            padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+            padding-left: max(6px, env(safe-area-inset-left, 0px));
+            padding-right: max(6px, env(safe-area-inset-right, 0px));
             z-index: 1000;
         }
-        @media (min-width: 860px) {
+        .bottom-nav-bar::-webkit-scrollbar {
+            display: none;
+        }
+        @media (min-width: 540px) and (max-width: 767px) {
+            .bottom-nav-bar {
+                justify-content: space-around;
+            }
+        }
+        @media (min-width: 768px) {
             .bottom-nav-bar {
                 display: none;
             }
@@ -246,12 +309,21 @@
             align-items: center;
             justify-content: center;
             gap: 4px;
-            flex: 1;
+            flex: 0 0 auto;
+            min-width: 58px;
+            min-height: 48px;
+            padding: 4px 6px;
             height: 100%;
             color: var(--text-sub);
             text-decoration: none;
             cursor: pointer;
             transition: var(--transition-smooth);
+        }
+        @media (min-width: 540px) {
+            .bottom-nav-item {
+                flex: 1;
+                min-width: 0;
+            }
         }
         .bottom-nav-item i {
             font-size: 17px;
@@ -1493,18 +1565,646 @@
             font-size: 32px;
         }
     
-        /* 📱 SAFE AREA INSETS (IPHONE NOTCH & CORNERS) */
+        /* 📱 SAFE AREA INSETS, IPHONE ZOOM PREVENTION, TABLET & 10-FOOT TV SCALING */
         @supports (padding: max(0px)) {
             body {
-                padding-top: env(safe-area-inset-top);
-                padding-left: env(safe-area-inset-left);
-                padding-right: env(safe-area-inset-right);
-                padding-bottom: calc(var(--bottom-nav-height) + 20px + env(safe-area-inset-bottom));
+                padding-left: env(safe-area-inset-left, 0px);
+                padding-right: env(safe-area-inset-right, 0px);
             }
-            .bottom-nav-bar {
-                padding-bottom: env(safe-area-inset-bottom);
-                height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+        }
+        /* Prevent iOS Safari input auto-zoom (<16px triggers forced zoom) & keep selectors inside viewport */
+        @media (max-width: 1024px) and (pointer: coarse), (max-width: 767px) {
+            input, select, textarea, .search-inline-bar input, .source-select {
+                font-size: 16px !important;
             }
+            .btn-header-action {
+                width: 40px;
+                height: 40px;
+            }
+            .chip-pill, .quick-chip {
+                min-height: 40px;
+                display: inline-flex;
+                align-items: center;
+            }
+        }
+        @media (max-width: 767px) {
+            .brand-title-wrap h1 {
+                font-size: 14px;
+                letter-spacing: 0.4px;
+            }
+            .brand-title-wrap span {
+                font-size: 8.5px;
+                letter-spacing: 1px;
+            }
+            .brand-logo {
+                width: 36px;
+                height: 36px;
+            }
+            .header-actions {
+                gap: 6px;
+            }
+            .btn-header-action {
+                width: 36px;
+                height: 36px;
+                font-size: 13px;
+            }
+            .page-title-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .source-select-wrap {
+                width: 100%;
+            }
+            .source-select {
+                flex: 1;
+                width: 100%;
+                max-width: 100%;
+                text-overflow: ellipsis;
+            }
+            .hero-banner {
+                height: clamp(290px, 64vw, 380px);
+                margin-top: 12px;
+            }
+            .hero-actions {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .btn-play-primary, .btn-details {
+                padding: 10px 18px;
+                font-size: 13.5px;
+            }
+            .player-header {
+                height: auto;
+                min-height: 56px;
+                padding-top: max(8px, env(safe-area-inset-top, 0px));
+                padding-bottom: 8px;
+                padding-left: max(10px, env(safe-area-inset-left, 0px));
+                padding-right: max(10px, env(safe-area-inset-right, 0px));
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+            .player-title {
+                max-width: calc(100% - 96px);
+                font-size: 13.5px;
+            }
+            .player-actions-right {
+                width: 100%;
+                overflow-x: auto;
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 2px;
+                gap: 6px;
+            }
+            .player-actions-right::-webkit-scrollbar {
+                display: none;
+            }
+            .btn-player-action {
+                flex-shrink: 0;
+                padding: 7px 12px;
+                min-height: 36px;
+            }
+            .stream-picker-sheet {
+                max-height: 88vh;
+                max-height: 88dvh;
+                padding-bottom: env(safe-area-inset-bottom, 0px);
+            }
+            .stream-entry-card {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .stream-actions-group {
+                justify-content: flex-end;
+                width: 100%;
+            }
+        }
+        /* Tablet Grid & Player Refinements (768px - 1199px) */
+        @media (min-width: 768px) and (max-width: 1199px) {
+            .content-grid-wrap {
+                grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+                gap: 18px;
+            }
+            .poster-card {
+                width: 162px;
+            }
+            .player-actions-right {
+                overflow-x: auto;
+                scrollbar-width: none;
+                max-width: 66%;
+            }
+            .player-actions-right::-webkit-scrollbar {
+                display: none;
+            }
+            .btn-player-action {
+                flex-shrink: 0;
+            }
+        }
+        /* 📺 10-Foot Smart TV & 4K Large Screen Optimization (>= 1600px & .tv-mode) */
+        @media (min-width: 1600px) {
+            .tab-view {
+                max-width: 1760px;
+                padding: 0 40px;
+            }
+            .nav-pill {
+                font-size: 14px;
+                padding: 9px 16px;
+            }
+            .rail-title {
+                font-size: 21px;
+            }
+            .poster-card {
+                width: 204px;
+            }
+            .card-title {
+                font-size: 14.5px;
+            }
+            .card-meta {
+                font-size: 12.5px;
+            }
+            .content-grid-wrap {
+                grid-template-columns: repeat(auto-fill, minmax(198px, 1fr));
+                gap: 24px;
+            }
+            .sports-card {
+                width: 340px;
+            }
+            .focusable:focus-visible,
+            .focusable.focused {
+                outline: 4px solid var(--gold) !important;
+                outline-offset: 4px !important;
+            }
+        }
+        body.tv-low-gpu header,
+        body.tv-low-gpu .bottom-nav-bar,
+        body.tv-low-gpu .stream-picker-modal,
+        body.tv-low-gpu .series-detail-modal,
+        body.tv-low-gpu .pin-modal-overlay {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        .cinema-player-modal {
+            height: 100vh;
+            height: 100dvh;
+        }
+        .stream-picker-modal {
+            height: 100vh;
+            height: 100dvh;
+            overscroll-behavior: contain;
+        }
+
+        /* 🍿 NETFLIX / PRIME VIDEO SERIES OVERVIEW & SEASON/EPISODE DRAWER */
+        .series-detail-modal {
+            position: fixed;
+            inset: 0;
+            height: 100vh;
+            height: 100dvh;
+            background: rgba(5, 8, 15, 0.88);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            z-index: 8900;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            overscroll-behavior: contain;
+        }
+        @media (min-width: 768px) {
+            .series-detail-modal {
+                align-items: center;
+                padding: 20px;
+            }
+        }
+        .series-detail-modal.open {
+            display: flex;
+        }
+        .series-detail-dialog {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-gold);
+            border-radius: 22px 22px 0 0;
+            width: 100%;
+            max-width: 980px;
+            max-height: 92vh;
+            max-height: 92dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.9);
+            position: relative;
+        }
+        @media (min-width: 768px) {
+            .series-detail-dialog {
+                border-radius: 22px;
+                max-height: 88vh;
+                max-height: 88dvh;
+            }
+        }
+        @media (min-width: 1600px) {
+            .series-detail-dialog {
+                max-width: 1240px;
+            }
+        }
+        .series-modal-close {
+            position: absolute;
+            top: max(14px, env(safe-area-inset-top, 0px));
+            right: 16px;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: rgba(7, 10, 18, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #FFFFFF;
+            font-size: 17px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 30;
+            transition: var(--transition-smooth);
+        }
+        .series-modal-close:hover {
+            background: var(--gold);
+            color: #000000;
+            border-color: var(--gold);
+        }
+        .series-detail-scroll {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+            flex: 1;
+        }
+        .series-hero-wrap {
+            position: relative;
+            padding: 26px 20px 20px 20px;
+            background: linear-gradient(180deg, #16213A 0%, var(--bg-elevated) 100%);
+            overflow: hidden;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        @media (min-width: 768px) {
+            .series-hero-wrap {
+                padding: 32px 28px 24px 28px;
+            }
+        }
+        .series-hero-backdrop {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center 22%;
+            opacity: 0.26;
+            filter: blur(8px);
+            transform: scale(1.06);
+            pointer-events: none;
+        }
+        .series-hero-gradient {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(180deg, rgba(13,19,34,0.35) 0%, rgba(13,19,34,0.88) 72%, var(--bg-elevated) 100%),
+                        linear-gradient(90deg, rgba(13,19,34,0.94) 0%, rgba(13,19,34,0.55) 100%);
+            pointer-events: none;
+        }
+        .series-hero-inner {
+            position: relative;
+            z-index: 5;
+            display: flex;
+            gap: 20px;
+            align-items: flex-end;
+        }
+        .series-hero-poster {
+            width: 112px;
+            aspect-ratio: 2/3;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 1.5px solid var(--border-gold);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.7);
+            flex-shrink: 0;
+            background: var(--bg-card);
+            display: none;
+        }
+        @media (min-width: 600px) {
+            .series-hero-poster {
+                display: block;
+                width: 128px;
+            }
+        }
+        .series-hero-info {
+            flex: 1;
+            min-width: 0;
+            padding-right: 36px;
+        }
+        .series-hero-badges {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .series-hero-title {
+            font-size: clamp(20px, 3vw, 30px);
+            font-weight: 900;
+            color: #FFFFFF;
+            line-height: 1.18;
+            margin-bottom: 8px;
+        }
+        .series-hero-desc {
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--text-sub);
+            margin-bottom: 16px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            max-width: 680px;
+        }
+        .series-hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+        .btn-series-play {
+            background: var(--gold);
+            color: #000000;
+            font-size: 14px;
+            font-weight: 800;
+            padding: 11px 22px;
+            min-height: 44px;
+            border-radius: 999px;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+            box-shadow: 0 6px 20px var(--gold-glow);
+            transition: var(--transition-smooth);
+        }
+        .btn-series-play:hover {
+            background: var(--gold-bright);
+            transform: scale(1.03);
+        }
+        .btn-series-secondary {
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #FFFFFF;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 10px 16px;
+            min-height: 44px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            cursor: pointer;
+            transition: var(--transition-smooth);
+        }
+        .btn-series-secondary:hover {
+            border-color: var(--border-gold);
+            color: var(--gold);
+            background: rgba(229, 169, 59, 0.12);
+        }
+        .series-controls-bar {
+            padding: 16px 20px 10px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: var(--bg-elevated);
+            position: sticky;
+            top: 0;
+            z-index: 15;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        @media (min-width: 768px) {
+            .series-controls-bar {
+                padding: 16px 28px 12px 28px;
+            }
+        }
+        .series-seasons-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .series-season-tabs {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            padding: 2px 0;
+            max-width: 100%;
+        }
+        .series-season-tabs::-webkit-scrollbar {
+            display: none;
+        }
+        .season-tab-btn {
+            flex: 0 0 auto;
+            min-height: 40px;
+            padding: 8px 16px;
+            border-radius: 999px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-sub);
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: var(--transition-smooth);
+        }
+        .season-tab-btn:hover {
+            color: #FFFFFF;
+            border-color: rgba(255, 255, 255, 0.25);
+        }
+        .season-tab-btn.active {
+            background: var(--gold);
+            color: #000000;
+            border-color: var(--gold);
+            font-weight: 800;
+            box-shadow: 0 4px 14px var(--gold-glow);
+        }
+        .season-tab-count {
+            font-size: 11px;
+            opacity: 0.8;
+            padding: 1px 6px;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.18);
+        }
+        .series-ep-search-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 999px;
+            padding: 7px 14px;
+            min-width: 220px;
+            flex: 1;
+            max-width: 320px;
+        }
+        @media (max-width: 767px) {
+            .series-ep-search-wrap {
+                max-width: 100%;
+                width: 100%;
+            }
+        }
+        .series-ep-search-wrap input {
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #FFFFFF;
+            font-size: 13px;
+            width: 100%;
+        }
+        .series-episodes-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            padding: 16px 20px 8px 20px;
+        }
+        @media (min-width: 720px) {
+            .series-episodes-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 14px;
+                padding: 18px 28px 12px 28px;
+            }
+        }
+        @media (min-width: 1600px) {
+            .series-episodes-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 16px;
+            }
+        }
+        .series-ep-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: var(--transition-smooth);
+            position: relative;
+            min-width: 0;
+        }
+        .series-ep-card:hover {
+            background: var(--bg-card-hover);
+            border-color: var(--border-gold);
+            transform: translateY(-2px);
+        }
+        .series-ep-card.is-current {
+            border-color: var(--gold);
+            background: rgba(229, 169, 59, 0.1);
+        }
+        .series-ep-thumb {
+            width: 112px;
+            aspect-ratio: 16/9;
+            border-radius: 9px;
+            overflow: hidden;
+            position: relative;
+            background: #070A12;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        @media (max-width: 400px) {
+            .series-ep-thumb {
+                width: 92px;
+            }
+        }
+        .series-ep-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .series-ep-num-badge {
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            background: rgba(7, 10, 18, 0.88);
+            border: 1px solid var(--border-gold);
+            color: var(--gold);
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 5px;
+        }
+        .series-ep-play-icon {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.35);
+            color: #FFFFFF;
+            font-size: 16px;
+            transition: var(--transition-smooth);
+        }
+        .series-ep-card:hover .series-ep-play-icon,
+        .series-ep-card:focus-visible .series-ep-play-icon {
+            background: rgba(0, 0, 0, 0.55);
+            color: var(--gold);
+        }
+        .series-ep-progress {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.22);
+        }
+        .series-ep-progress-fill {
+            height: 100%;
+            background: var(--gold);
+        }
+        .series-ep-body {
+            flex: 1;
+            min-width: 0;
+        }
+        .series-ep-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #FFFFFF;
+            line-height: 1.3;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .series-ep-sub {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-sub);
+            margin-top: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .series-ep-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .btn-ep-servers {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-sub);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 13px;
+            transition: var(--transition-smooth);
+        }
+        .btn-ep-servers:hover {
+            color: var(--gold);
+            border-color: var(--border-gold);
+            background: rgba(229, 169, 59, 0.15);
         }
         /* 🍞 TOAST NOTIFICATION SYSTEM */
         .toast-notification {
@@ -2857,6 +3557,57 @@
         </a>
     </nav>
     <!-- ========================================== -->
+    <!-- 🍿 NETFLIX / PRIME SERIES & EPISODES MODAL -->
+    <!-- ========================================== -->
+    <div id="series-detail-modal" class="series-detail-modal" role="dialog" aria-modal="true" aria-labelledby="series-hero-title-text" onclick="closeSeriesDetailModal()">
+        <div class="series-detail-dialog" onclick="event.stopPropagation()">
+            <button type="button" class="series-modal-close focusable" tabindex="0" aria-label="Close series overview" onclick="closeSeriesDetailModal()">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+            <div class="series-detail-scroll" id="series-detail-scroll">
+                <div class="series-hero-wrap">
+                    <div class="series-hero-backdrop" id="series-hero-backdrop"></div>
+                    <div class="series-hero-gradient"></div>
+                    <div class="series-hero-inner">
+                        <img id="series-hero-poster" class="series-hero-poster" src="/logo.jpg" alt="Series Poster">
+                        <div class="series-hero-info">
+                            <div class="series-hero-badges" id="series-hero-badges">
+                                <span class="badge-rating" id="series-hero-rating">★ 8.8 HD</span>
+                                <span class="badge-pill" id="series-hero-type-pill">WEB SERIES</span>
+                                <span class="badge-pill" id="series-hero-count-pill">Loading Episodes...</span>
+                            </div>
+                            <h2 class="series-hero-title" id="series-hero-title-text">Series Overview</h2>
+                            <p class="series-hero-desc" id="series-hero-desc-text">Select a season and episode below to start instant HD streaming.</p>
+                            <div class="series-hero-actions">
+                                <button type="button" id="btn-series-primary-play" class="btn-series-play focusable" tabindex="0" onclick="playPrimarySeriesAction()">
+                                    <i class="fas fa-play" aria-hidden="true"></i> <span id="btn-series-primary-label">Play S1:E1</span>
+                                </button>
+                                <button type="button" id="btn-series-watchlist" class="btn-series-secondary focusable" tabindex="0" onclick="toggleCurrentWatchlist()">
+                                    <i class="fas fa-bookmark" aria-hidden="true"></i> <span>Watchlist</span>
+                                </button>
+                                <button type="button" id="btn-series-servers" class="btn-series-secondary focusable" tabindex="0" onclick="openPrimarySeriesServers()" title="Choose Streaming Quality or VLC / MX Player">
+                                    <i class="fas fa-sliders" aria-hidden="true"></i> <span>Servers / VLC</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="series-controls-bar" id="series-controls-bar">
+                    <div class="series-seasons-row">
+                        <div class="series-season-tabs" id="series-season-tabs" role="tablist" aria-label="Seasons"></div>
+                        <div class="series-ep-search-wrap" id="series-ep-search-wrap" style="display: none;">
+                            <i class="fas fa-magnifying-glass" style="color: var(--text-muted); font-size: 12px;" aria-hidden="true"></i>
+                            <input type="text" id="series-ep-filter-input" aria-label="Filter episodes" placeholder="Search episode # or title..." oninput="filterSeriesModalEpisodes(this.value)">
+                        </div>
+                    </div>
+                </div>
+                <div class="series-episodes-grid" id="series-episodes-grid">
+                    <div class="spinner-gold" style="grid-column: 1 / -1;"><i class="fas fa-spinner fa-spin"></i></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- ========================================== -->
     <!-- 📋 STREAM PICKER MODAL                     -->
     <!-- ========================================== -->
     <div id="stream-picker-modal" class="stream-picker-modal" onclick="closeStreamPicker()">
@@ -3256,7 +4007,7 @@
     <!-- 📜 CLIENT JAVASCRIPT APPLICATION LOGIC     -->
     <!-- ========================================== -->
     <script>
-        const API_BASE = (window.location.hostname === 'yogesh-streamer-bridge.onrender.com' || window.location.port === '10000' || window.location.port === '7000')
+        const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.endsWith('.onrender.com') || window.location.port === '10000' || window.location.port === '7000')
             ? window.location.origin 
             : 'https://yogesh-streamer-bridge.onrender.com';
         const DEFAULT_PIN = "178757";
@@ -3331,6 +4082,9 @@
         ];
         // 🌟 Initializer
         window.addEventListener('DOMContentLoaded', () => {
+            if (/SmartTV|Tizen|Web0S|WebOS|BRAVIA|AFT|Android TV|CrKey|HbbTV|VIDAA|NetCast/i.test(navigator.userAgent || '')) {
+                document.body.classList.add('tv-low-gpu');
+            }
             checkInitialPin();
             initHashRouting();
             initSpatialNavigation();
@@ -3401,6 +4155,10 @@
                     closeStreamPicker(true);
                     return;
                 }
+                if (document.getElementById('series-detail-modal')?.classList.contains('open')) {
+                    closeSeriesDetailModal(true);
+                    return;
+                }
                 if (document.getElementById('gujarati-vault-modal')?.classList.contains('open')) {
                     closeGujaratiVaultModal(true);
                     return;
@@ -3428,7 +4186,8 @@
                 'sports': { id: 'tab-sports', idx: 4 },
                 'livetv': { id: 'tab-livetv', idx: 5 },
                 'gujarati': { id: 'tab-gujarati', idx: 6 },
-                'search': { id: 'tab-search', idx: 7 }
+                'yogtube': { id: 'tab-yogtube', idx: 7 },
+                'search': { id: 'tab-search', idx: 8 }
             };
             const tabInfo = validRoutes[route] || validRoutes['home'];
             switchNavTab(tabInfo.id, tabInfo.idx, pushHistory);
@@ -3440,22 +4199,41 @@
             else if (pageName === 'sports') switchNavTab('tab-sports', 4);
             else if (pageName === 'livetv') switchNavTab('tab-livetv', 5);
             else if (pageName === 'gujarati') switchNavTab('tab-gujarati', 6);
-            else if (pageName === 'search') switchNavTab('tab-search', 7);
+            else if (pageName === 'yogtube') switchNavTab('tab-yogtube', 7);
+            else if (pageName === 'search') switchNavTab('tab-search', 8);
             else switchNavTab('tab-home', 0);
         }
         function switchNavTab(tabId, index, pushHistory = true) {
+            const TAB_ORDER = ['tab-home', 'tab-movies', 'tab-series', 'tab-anime', 'tab-sports', 'tab-livetv', 'tab-gujarati', 'tab-yogtube', 'tab-search'];
+            const resolvedIdx = TAB_ORDER.indexOf(tabId);
+            if (resolvedIdx !== -1) index = resolvedIdx;
+
             document.querySelectorAll('.tab-view').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.nav-pill').forEach(p => p.classList.remove('active'));
-            document.querySelectorAll('.bottom-nav-item').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.nav-pill').forEach(p => {
+                p.classList.remove('active');
+                p.removeAttribute('aria-current');
+            });
+            document.querySelectorAll('.bottom-nav-item').forEach(b => {
+                b.classList.remove('active');
+                b.removeAttribute('aria-current');
+            });
             const target = document.getElementById(tabId);
             if (target) {
                 target.classList.add('active');
                 window.scrollTo({ top: 0, behavior: 'instant' });
             }
             const pills = document.querySelectorAll('.nav-pill');
-            if (pills[index]) pills[index].classList.add('active');
+            if (pills[index]) {
+                pills[index].classList.add('active');
+                pills[index].setAttribute('aria-current', 'page');
+                pills[index].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
             const bottomItems = document.querySelectorAll('.bottom-nav-item');
-            if (bottomItems[index]) bottomItems[index].classList.add('active');
+            if (bottomItems[index]) {
+                bottomItems[index].classList.add('active');
+                bottomItems[index].setAttribute('aria-current', 'page');
+                bottomItems[index].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
             const route = tabId.replace('tab-', '');
             const targetHash = route === 'home' ? '' : '#' + route;
             if (pushHistory && window.location.hash !== targetHash) {
@@ -4883,11 +5661,626 @@
 
             return targetUrl;
         }
-        async function openStreamPicker(type, id, title, episodeNum = 1, autoPlay = false, poster = null) {
+        // ==========================================
+        // 🍿 NETFLIX / PRIME SERIES OVERVIEW & EPISODE CONTROLLER
+        // ==========================================
+        const SERIES_PROGRESS_KEY = 'y_streamer_series_progress';
+        window.seriesMetaCache = window.seriesMetaCache || {};
+        window.episodeStreamCache = window.episodeStreamCache || {};
+        let activeSeriesModalState = null;
+
+        function classifyStreamMeta(s) {
+            const u = ((s && s.url) || '').toLowerCase();
+            const n = ((s && s.name) || '').toLowerCase();
+            const t = ((s && s.title) || '').toLowerCase();
+            const isCastle = n.includes('castle') || t.includes('castle') || u.includes('hscow.com') || u.includes('hlowb.com');
+            const isAniKoto = u.includes('/api/anime/stream') || n.includes('anikoto');
+            const isVerifiedChannel = u.includes('pages.dev') || u.includes('smartplaytv') || u.includes('intoday.in') || u.includes('vidgyor') || u.includes('wurl.tv');
+            const isSports = u.includes('/d/master.m3u8') || u.includes('cncverse.dpdns.org') || u.includes('sport') || u.includes('cricket') || u.includes('tapmad') || u.includes('cloudfront.net/live') || u.includes('msnetworks.net') || n.includes('sportzx') || n.includes('playfy') || n.includes('playztv') || n.includes('livxow') || t.includes('fancode') || t.includes('willow') || t.includes('sonyliv') || t.includes('a sports') || t.includes('ten sports') || t.includes('ptv') || t.includes('tapmad') || t.includes('tamasha');
+            if ((s && s.isWebPlayable) || isCastle || isAniKoto || isVerifiedChannel || isSports || u.includes('.m3u8') || u.includes('/proxy/stream') || u.includes('.mp3') || u.includes('icecast')) {
+                return {
+                    tier: 1,
+                    isWeb: true,
+                    badgeHtml: '<span class="badge-format-web"><i class="fas fa-circle-check"></i> In-App Player (Instant Browser Play)</span>',
+                    playBtnTitle: 'Play in In-App Cinema Player'
+                };
+            }
+            const isMkv = u.includes('.mkv') || u.includes('pub-') || u.includes('r2.dev') || u.includes('googleusercontent') || u.includes('drive.google') || u.includes('hubdrive') || u.includes('hubcloud') || n.includes('mkv') || t.includes('mkv') || n.includes('hdhub4u') || n.includes('vegamovies');
+            if (isMkv) {
+                return {
+                    tier: 3,
+                    isWeb: false,
+                    badgeHtml: '<span class="badge-format-mkv"><i class="fas fa-bolt"></i> 4K Ultra HD • VLC / MX Recommended</span>',
+                    playBtnTitle: 'Try Play (VLC Recommended for 4K Atmos)'
+                };
+            }
+            return {
+                tier: 2,
+                isWeb: u.includes('.m3u8') || u.includes('/proxy/stream') || u.includes('.mp4'),
+                badgeHtml: '<span class="badge-format-cloud"><i class="fas fa-cloud"></i> Cloud Stream (VLC / Browser)</span>',
+                playBtnTitle: 'Play Cloud Stream'
+            };
+        }
+
+        function getSavedSeriesProgressMap() {
+            try {
+                return JSON.parse(localStorage.getItem(SERIES_PROGRESS_KEY) || '{}') || {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function getSavedSeriesProgress(rootId) {
+            if (!rootId) return null;
+            const map = getSavedSeriesProgressMap();
+            return map[rootId] || null;
+        }
+
+        function saveSeriesEpisodeProgress(ctx, currentTime, duration) {
+            if (!ctx || !ctx.rootId) return;
+            try {
+                const map = getSavedSeriesProgressMap();
+                const prev = map[ctx.rootId] || { episodes: {} };
+                const epMap = prev.episodes || {};
+                if (ctx.videoId) {
+                    epMap[ctx.videoId] = {
+                        time: Math.floor(currentTime || 0),
+                        duration: Math.floor(duration || 0),
+                        updatedAt: Date.now()
+                    };
+                }
+                map[ctx.rootId] = {
+                    rootId: ctx.rootId,
+                    videoId: ctx.videoId || ctx.id,
+                    videoIndex: typeof ctx.videoIndex === 'number' ? ctx.videoIndex : 0,
+                    season: ctx.seasonNum || 1,
+                    episode: ctx.episodeNum || 1,
+                    epTitle: ctx.epTitle || '',
+                    time: Math.floor(currentTime || 0),
+                    duration: Math.floor(duration || 0),
+                    episodes: epMap,
+                    updatedAt: Date.now()
+                };
+                localStorage.setItem(SERIES_PROGRESS_KEY, JSON.stringify(map));
+            } catch (e) {}
+        }
+
+        function isChildEpisodeId(id) {
+            if (!id) return false;
+            if (id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || id.startsWith('native:gach:')) return true;
+            if (id.startsWith('native:castle:') && id.split(':').length >= 4) return true;
+            const parts = id.split(':');
+            if (parts.length >= 4 && !isNaN(parts[parts.length - 1]) && !isNaN(parts[parts.length - 2])) return true;
+            return false;
+        }
+
+        function getSeriesBadgeInfo(rootId) {
+            const id = String(rootId || '');
+            if (id.startsWith('native:ab:') || id.startsWith('native:ga:')) {
+                return { typeLabel: '🎧 AUDIOBOOK', unitShort: 'Ch', unitLong: 'Chapter', isAudio: true };
+            }
+            if (id.startsWith('native:ds:')) {
+                return { typeLabel: '📺 DAILY TV SERIAL', unitShort: 'Ep', unitLong: 'Episode', isSerial: true };
+            }
+            if (id.startsWith('native:anikoto:') || id.startsWith('native:anime:') || id.startsWith('native:cartoon:') || id.startsWith('native:toonstream:') || id.includes('Toonix') || id.includes('Kisskh')) {
+                return { typeLabel: '⚔️ ANIME & CARTOONS', unitShort: 'E', unitLong: 'Episode', isAnime: true };
+            }
+            return { typeLabel: '🍿 WEB SERIES', unitShort: 'E', unitLong: 'Episode' };
+        }
+
+        async function fetchCachedEpisodeStreams(effectiveType, targetId) {
+            const cacheEntry = window.episodeStreamCache[targetId];
+            if (cacheEntry && (Date.now() - cacheEntry.ts < 600000) && Array.isArray(cacheEntry.streams) && cacheEntry.streams.length > 0) {
+                return [...cacheEntry.streams];
+            }
+            let streams = [];
+            const candidateTypes = [effectiveType, ...(effectiveType === 'series' ? ['other', 'movie'] : ['movie', 'other', 'series'])];
+            const uniqueTypes = [...new Set(candidateTypes)];
+            for (const t of uniqueTypes) {
+                try {
+                    const controller = new AbortController();
+                    const tId = setTimeout(() => controller.abort(), 14000);
+                    const res = await fetch(`${API_BASE}/stream/${t}/${encodeURIComponent(targetId)}.json`, { signal: controller.signal });
+                    clearTimeout(tId);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (Array.isArray(data?.streams) && data.streams.length > 0) {
+                            streams = data.streams;
+                            break;
+                        }
+                    }
+                } catch (e) {}
+            }
+            if (streams.length > 0) {
+                streams.sort((a, b) => classifyStreamMeta(a).tier - classifyStreamMeta(b).tier);
+                window.episodeStreamCache[targetId] = { ts: Date.now(), streams };
+            }
+            return streams;
+        }
+
+        async function openSeriesDetailModal(rootId, rawTitle, rawPoster = null) {
+            const cleanName = cleanTitle(rawTitle || 'Series');
+            const found = [...(allLoadedSeries || []), ...(allLoadedAnime || []), ...(dynamicGujaratiMovies || []), ...(allLoadedMovies || [])].find(m => m && m.id === rootId);
+            const poster = rawPoster || (found && found.poster) || BRAND_LOGO;
+            const backdrop = (found && (found.background || found.poster)) || poster;
+            const rating = (found && found.imdbRating) || '8.7';
+            const desc = (found && found.description) || `${cleanName} — Select any season or episode below for instant streaming.`;
+            const badgeInfo = getSeriesBadgeInfo(rootId);
+
+            rememberFocusBeforeModal();
+            window.currentPickerItem = { type: 'series', id: rootId, title: cleanName, poster };
+            window.activeSeriesRootId = rootId;
+            window.activeSeriesRootTitle = cleanName;
+
+            document.getElementById('series-hero-title-text').innerText = cleanName;
+            document.getElementById('series-hero-desc-text').innerText = desc;
+            document.getElementById('series-hero-rating').innerText = `★ ${rating} HD`;
+            document.getElementById('series-hero-type-pill').innerText = badgeInfo.typeLabel;
+            document.getElementById('series-hero-count-pill').innerText = 'Loading Seasons...';
+            const posterEl = document.getElementById('series-hero-poster');
+            if (posterEl) {
+                posterEl.src = poster;
+                posterEl.onerror = function() { this.onerror = null; this.src = BRAND_LOGO; };
+            }
+            const bgEl = document.getElementById('series-hero-backdrop');
+            if (bgEl) bgEl.style.backgroundImage = `url('${backdrop}')`;
+
+            const filterInp = document.getElementById('series-ep-filter-input');
+            if (filterInp) filterInp.value = '';
+            const searchWrap = document.getElementById('series-ep-search-wrap');
+            if (searchWrap) searchWrap.style.display = 'none';
+            document.getElementById('series-season-tabs').innerHTML = '';
+            document.getElementById('series-episodes-grid').innerHTML = '<div class="spinner-gold" style="grid-column: 1 / -1;"><i class="fas fa-spinner fa-spin"></i></div>';
+
+            updatePickerWatchlistBtn();
+
+            activeSeriesModalState = {
+                rootId,
+                title: cleanName,
+                poster,
+                badgeInfo,
+                videos: [],
+                seasons: [1],
+                selectedSeason: 1,
+                primaryVideoIndex: 0,
+                directStreamsMode: false,
+                directStreams: []
+            };
+
+            const modal = document.getElementById('series-detail-modal');
+            modal.classList.add('open');
+            const scrollBox = document.getElementById('series-detail-scroll');
+            if (scrollBox) scrollBox.scrollTop = 0;
+            setTimeout(() => {
+                document.getElementById('btn-series-primary-play')?.focus();
+            }, 40);
+
+            // 1. Fetch cached Series Metadata ONLY ONCE (Zero multi-request burst!)
+            let meta = window.seriesMetaCache[rootId] || null;
+            if (!meta) {
+                try {
+                    const res = await fetch(`${API_BASE}/meta/series/${encodeURIComponent(rootId)}.json`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.meta) {
+                            meta = data.meta;
+                            window.seriesMetaCache[rootId] = meta;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // Ignore stale response if user already opened another series
+            if (!activeSeriesModalState || activeSeriesModalState.rootId !== rootId) return;
+
+            if (meta) {
+                if (meta.description) document.getElementById('series-hero-desc-text').innerText = meta.description;
+                if (meta.imdbRating) document.getElementById('series-hero-rating').innerText = `★ ${meta.imdbRating} HD`;
+                if (meta.poster && posterEl) posterEl.src = meta.poster;
+                if ((meta.background || meta.poster) && bgEl) bgEl.style.backgroundImage = `url('${meta.background || meta.poster}')`;
+                activeSeriesModalState.poster = meta.poster || poster;
+                window.currentPickerItem.poster = activeSeriesModalState.poster;
+            }
+
+            const videos = Array.isArray(meta?.videos) ? meta.videos : [];
+            if (videos.length > 0) {
+                activeSeriesModalState.videos = videos;
+                const seasons = [...new Set(videos.map(v => Number(v.season) || 1))].sort((a, b) => a - b);
+                activeSeriesModalState.seasons = seasons.length > 0 ? seasons : [1];
+
+                const saved = getSavedSeriesProgress(rootId);
+                let targetIdx = 0;
+                if (saved && saved.videoId) {
+                    const foundIdx = videos.findIndex(v => v.id === saved.videoId);
+                    if (foundIdx !== -1) targetIdx = foundIdx;
+                }
+                activeSeriesModalState.primaryVideoIndex = targetIdx;
+                const targetVid = videos[targetIdx] || videos[0];
+                activeSeriesModalState.selectedSeason = Number(targetVid?.season) || activeSeriesModalState.seasons[0] || 1;
+
+                const sCount = activeSeriesModalState.seasons.length;
+                const countText = badgeInfo.isAudio
+                    ? `${videos.length} ${videos.length === 1 ? 'Chapter' : 'Chapters'}`
+                    : (sCount > 1 ? `${sCount} Seasons • ${videos.length} Episodes` : `${videos.length} ${videos.length === 1 ? 'Episode' : 'Episodes'}`);
+                document.getElementById('series-hero-count-pill').innerText = countText;
+
+                updateSeriesPrimaryCtaButton();
+                renderSeriesSeasonTabs();
+                renderSeriesEpisodesList();
+                return;
+            }
+
+            // 2. Fallback for single-pack / direct-stream series (e.g. Gujarati / HDHub4u / Toonix packs without /meta/ videos)
+            const directStreams = await fetchCachedEpisodeStreams('series', rootId);
+            if (!activeSeriesModalState || activeSeriesModalState.rootId !== rootId) return;
+
+            if (directStreams.length > 0) {
+                activeSeriesModalState.directStreamsMode = true;
+                activeSeriesModalState.directStreams = directStreams;
+                document.getElementById('series-hero-count-pill').innerText = `${directStreams.length} Available Streams`;
+                const primaryLabel = document.getElementById('btn-series-primary-label');
+                if (primaryLabel) primaryLabel.innerText = 'Play Episode / Pack';
+                document.getElementById('series-season-tabs').innerHTML = `<button type="button" class="season-tab-btn active focusable" tabindex="0">Available Episodes & Servers (${directStreams.length})</button>`;
+                renderDirectPackStreamsInSeriesModal(directStreams);
+            } else {
+                document.getElementById('series-hero-count-pill').innerText = 'Unavailable';
+                document.getElementById('series-episodes-grid').innerHTML = `
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 36px 20px; color: var(--text-sub);">
+                        <i class="fas fa-circle-exclamation" style="font-size: 34px; color: var(--gold); margin-bottom: 10px;"></i>
+                        <div style="font-size: 16px; font-weight: 800; color: #FFFFFF;">No Episodes Currently Available</div>
+                        <div style="font-size: 13px; margin-top: 6px;">Try switching Source Engine in the Series hub (Castle Web Series & Desi Serials stream directly in-browser).</div>
+                    </div>
+                `;
+            }
+        }
+
+        function updateSeriesPrimaryCtaButton() {
+            if (!activeSeriesModalState) return;
+            const labelEl = document.getElementById('btn-series-primary-label');
+            if (!labelEl) return;
+            const videos = activeSeriesModalState.videos || [];
+            if (videos.length === 0) {
+                labelEl.innerText = 'Play Now';
+                return;
+            }
+            const saved = getSavedSeriesProgress(activeSeriesModalState.rootId);
+            const vid = videos[activeSeriesModalState.primaryVideoIndex] || videos[0];
+            const sNum = Number(vid.season) || 1;
+            const eNum = vid.episode || (activeSeriesModalState.primaryVideoIndex + 1);
+            const info = activeSeriesModalState.badgeInfo || {};
+            if (saved && saved.videoId === vid.id) {
+                if (info.isAudio) {
+                    labelEl.innerText = `Resume Chapter ${eNum}`;
+                } else if (info.isSerial) {
+                    const shortT = (vid.title || `Ep ${eNum}`).slice(0, 22);
+                    labelEl.innerText = `Resume • ${shortT}`;
+                } else {
+                    labelEl.innerText = `Resume S${sNum}:E${eNum}`;
+                }
+            } else {
+                if (info.isAudio) {
+                    labelEl.innerText = `Play Chapter ${eNum}`;
+                } else if (info.isSerial) {
+                    const shortT = (vid.title || 'Latest Episode').slice(0, 24);
+                    labelEl.innerText = `Play • ${shortT}`;
+                } else {
+                    labelEl.innerText = `Play S${sNum}:E${eNum}`;
+                }
+            }
+        }
+
+        function renderSeriesSeasonTabs() {
+            const tabsEl = document.getElementById('series-season-tabs');
+            const searchWrap = document.getElementById('series-ep-search-wrap');
+            if (!tabsEl || !activeSeriesModalState) return;
+            const { seasons, selectedSeason, videos, badgeInfo } = activeSeriesModalState;
+
+            tabsEl.innerHTML = seasons.map(sNum => {
+                const count = videos.filter(v => (Number(v.season) || 1) === sNum).length;
+                const isAct = sNum === selectedSeason;
+                const label = badgeInfo.isAudio
+                    ? `Chapters`
+                    : (badgeInfo.isSerial && seasons.length === 1 ? `Recent Episodes` : `Season ${sNum}`);
+                return `
+                    <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="season-tab-btn ${isAct ? 'active' : ''} focusable" tabindex="0" onclick="selectSeriesSeason(${sNum})">
+                        <span>${label}</span>
+                        <span class="season-tab-count">${count}</span>
+                    </button>
+                `;
+            }).join('');
+
+            const curCount = videos.filter(v => (Number(v.season) || 1) === selectedSeason).length;
+            if (searchWrap) {
+                searchWrap.style.display = curCount > 8 ? 'flex' : 'none';
+            }
+        }
+
+        function selectSeriesSeason(seasonNum) {
+            if (!activeSeriesModalState) return;
+            activeSeriesModalState.selectedSeason = Number(seasonNum) || 1;
+            const filterInp = document.getElementById('series-ep-filter-input');
+            if (filterInp) filterInp.value = '';
+            renderSeriesSeasonTabs();
+            renderSeriesEpisodesList('');
+        }
+
+        function filterSeriesModalEpisodes(query) {
+            renderSeriesEpisodesList(query || '');
+        }
+
+        function renderSeriesEpisodesList(filterQuery = '') {
+            const grid = document.getElementById('series-episodes-grid');
+            if (!grid || !activeSeriesModalState) return;
+            const { videos, selectedSeason, poster, badgeInfo, rootId } = activeSeriesModalState;
+            const q = String(filterQuery || '').trim().toLowerCase();
+            const saved = getSavedSeriesProgress(rootId);
+            const epProgressMap = (saved && saved.episodes) || {};
+
+            const seasonVideos = [];
+            videos.forEach((v, globalIdx) => {
+                if ((Number(v.season) || 1) === selectedSeason) {
+                    seasonVideos.push({ v, globalIdx });
+                }
+            });
+
+            const filtered = q
+                ? seasonVideos.filter(({ v, globalIdx }) => {
+                    const epNum = String(v.episode || (globalIdx + 1));
+                    const title = String(v.title || '').toLowerCase();
+                    return epNum === q || epNum.includes(q) || title.includes(q);
+                })
+                : seasonVideos;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 28px; color: var(--text-sub);">No episodes match "${escapeHtml(filterQuery)}".</div>`;
+                return;
+            }
+
+            grid.innerHTML = '';
+            filtered.forEach(({ v, globalIdx }, localIdx) => {
+                const epNum = v.episode || (localIdx + 1);
+                const rawEpTitle = v.title ? String(v.title).trim() : `${badgeInfo.unitLong} ${epNum}`;
+                const thumb = v.thumbnail || poster || BRAND_LOGO;
+                const prog = epProgressMap[v.id];
+                const pct = (prog && prog.duration > 0) ? Math.min(100, Math.round((prog.time / prog.duration) * 100)) : ((prog && prog.time > 20) ? 35 : 0);
+                const isCurrent = saved && saved.videoId === v.id;
+
+                const card = document.createElement('div');
+                card.className = `series-ep-card focusable ${isCurrent ? 'is-current' : ''}`;
+                card.tabIndex = 0;
+                card.setAttribute('role', 'button');
+                card.setAttribute('aria-label', `Play ${rawEpTitle}`);
+
+                let statusHtml = badgeInfo.isAudio
+                    ? '<span style="color:#34D399;"><i class="fas fa-headphones"></i> Instant MP3</span>'
+                    : '<span style="color:#34D399;"><i class="fas fa-bolt"></i> 1-Click HD Play</span>';
+                if (pct >= 90) {
+                    statusHtml = '<span style="color:var(--gold);"><i class="fas fa-check-circle"></i> Watched</span>';
+                } else if (prog && prog.time > 15) {
+                    statusHtml = `<span style="color:var(--gold);"><i class="fas fa-clock-rotate-left"></i> Resume ${Math.floor(prog.time / 60)}m</span>`;
+                }
+
+                card.innerHTML = `
+                    <div class="series-ep-thumb">
+                        <img src="${escapeHtml(thumb)}" alt="${escapeHtml(rawEpTitle)}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
+                        <span class="series-ep-num-badge">${badgeInfo.unitShort}${epNum}</span>
+                        <div class="series-ep-play-icon"><i class="fas fa-play" aria-hidden="true"></i></div>
+                        ${pct > 0 ? `<div class="series-ep-progress"><div class="series-ep-progress-fill" style="width:${pct}%;"></div></div>` : ''}
+                    </div>
+                    <div class="series-ep-body">
+                        <div class="series-ep-title">${escapeHtml(rawEpTitle)}</div>
+                        <div class="series-ep-sub">
+                            ${statusHtml}
+                            ${(activeSeriesModalState.seasons.length > 1 && !badgeInfo.isAudio) ? `<span>• S${Number(v.season) || 1}:E${epNum}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="series-ep-actions">
+                        <button type="button" class="btn-ep-servers focusable" tabindex="0" aria-label="Servers and VLC options for ${escapeHtml(rawEpTitle)}" title="Choose Quality Server or VLC / MX">
+                            <i class="fas fa-sliders" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                `;
+
+                const srvBtn = card.querySelector('.btn-ep-servers');
+                if (srvBtn) {
+                    srvBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openEpisodeServers(globalIdx);
+                    });
+                }
+                card.addEventListener('click', () => {
+                    playSeriesEpisodeDirect(globalIdx);
+                });
+                grid.appendChild(card);
+            });
+        }
+
+        function renderDirectPackStreamsInSeriesModal(streams) {
+            const grid = document.getElementById('series-episodes-grid');
+            if (!grid || !activeSeriesModalState) return;
+            grid.innerHTML = '';
+            const seriesTitle = activeSeriesModalState.title;
+            const poster = activeSeriesModalState.poster || BRAND_LOGO;
+
+            streams.forEach((s, idx) => {
+                const meta = classifyStreamMeta(s);
+                const label = s.title ? s.title.replace(/[\r\n]+/g, ' • ') : (s.name || `Episode / Stream ${idx + 1}`);
+                const card = document.createElement('div');
+                card.className = 'series-ep-card focusable';
+                card.tabIndex = 0;
+                card.setAttribute('role', 'button');
+                card.innerHTML = `
+                    <div class="series-ep-thumb">
+                        <img src="${escapeHtml(poster)}" alt="${escapeHtml(label)}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
+                        <span class="series-ep-num-badge">#${idx + 1}</span>
+                        <div class="series-ep-play-icon"><i class="fas fa-play"></i></div>
+                    </div>
+                    <div class="series-ep-body">
+                        <div class="series-ep-title">${escapeHtml(label)}</div>
+                        <div class="series-ep-sub">${meta.badgeHtml}</div>
+                    </div>
+                    <div class="series-ep-actions">
+                        <button type="button" class="btn-ep-servers focusable" tabindex="0" title="Open in VLC / MX Player" aria-label="Open in VLC or MX Player">
+                            <i class="fas fa-arrow-up-right-from-square"></i>
+                        </button>
+                    </div>
+                `;
+                const extBtn = card.querySelector('.btn-ep-servers');
+                if (extBtn) {
+                    extBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openInExternalPlayer(s.url, `${seriesTitle} • ${s.name || ''}`);
+                    });
+                }
+                card.addEventListener('click', () => {
+                    if (meta.isWeb) {
+                        closeSeriesDetailModal(true);
+                        launchCinemaPlayer(getPlayableStreamUrl(s), seriesTitle, streams, idx);
+                    } else {
+                        openInExternalPlayer(s.url, seriesTitle);
+                    }
+                });
+                grid.appendChild(card);
+            });
+        }
+
+        async function playSeriesEpisodeDirect(videoIdx, ctxOverride = null) {
+            const state = ctxOverride || activeSeriesModalState;
+            if (!state) return;
+
+            if (state.directStreamsMode && Array.isArray(state.directStreams) && state.directStreams.length > 0) {
+                const firstWeb = state.directStreams.find(s => classifyStreamMeta(s).isWeb);
+                if (firstWeb) {
+                    closeSeriesDetailModal(true);
+                    launchCinemaPlayer(getPlayableStreamUrl(firstWeb), state.title, state.directStreams, state.directStreams.indexOf(firstWeb));
+                } else {
+                    openStreamPicker('series', state.rootId, state.title, 1, false, state.poster, true);
+                }
+                return;
+            }
+
+            const videos = state.videos || [];
+            const vid = videos[videoIdx];
+            if (!vid) return;
+
+            const sNum = Number(vid.season) || 1;
+            const eNum = vid.episode || (videoIdx + 1);
+            const epTitle = vid.title || `Episode ${eNum}`;
+            const fullDisplayTitle = `${state.title} • S${sNum}:E${eNum} ${epTitle.toLowerCase().includes('episode ' + eNum) ? '' : '— ' + epTitle}`.trim();
+
+            currentSeriesContext = {
+                type: 'series',
+                id: vid.id,
+                videoId: vid.id,
+                rootId: state.rootId,
+                baseId: state.rootId,
+                title: state.title,
+                poster: state.poster || BRAND_LOGO,
+                seasonNum: sNum,
+                episodeNum: eNum,
+                epTitle,
+                videos,
+                videoIndex: videoIdx,
+                badgeInfo: state.badgeInfo || getSeriesBadgeInfo(state.rootId)
+            };
+
+            showToast(`Loading S${sNum}:E${eNum}...`, 'fa-spinner fa-spin');
+            const streams = await fetchCachedEpisodeStreams('series', vid.id);
+            if (!streams || streams.length === 0) {
+                showToast('No direct stream returned for this episode — opening server options', 'fa-circle-exclamation');
+                openStreamPicker('series', vid.id, fullDisplayTitle, eNum, false, state.poster, true);
+                return;
+            }
+
+            const bestWebStream = streams.find(s => classifyStreamMeta(s).isWeb);
+            if (bestWebStream) {
+                saveSeriesEpisodeProgress(currentSeriesContext, 0, 0);
+                closeSeriesDetailModal(true);
+                closeStreamPicker(true);
+                const bestIdx = streams.indexOf(bestWebStream);
+                launchCinemaPlayer(getPlayableStreamUrl(bestWebStream), fullDisplayTitle, streams, bestIdx);
+            } else {
+                // Pure 4K MKV streams: open Stream Server / VLC picker directly with cached streams (zero extra network hit!)
+                closeSeriesDetailModal(true);
+                openStreamPicker('series', vid.id, fullDisplayTitle, eNum, false, state.poster, true);
+            }
+        }
+
+        function openEpisodeServers(videoIdx) {
+            if (!activeSeriesModalState) return;
+            const vid = (activeSeriesModalState.videos || [])[videoIdx];
+            if (!vid) {
+                openStreamPicker('series', activeSeriesModalState.rootId, activeSeriesModalState.title, 1, false, activeSeriesModalState.poster, true);
+                return;
+            }
+            const sNum = Number(vid.season) || 1;
+            const eNum = vid.episode || (videoIdx + 1);
+            const epTitle = vid.title || `Episode ${eNum}`;
+            currentSeriesContext = {
+                type: 'series',
+                id: vid.id,
+                videoId: vid.id,
+                rootId: activeSeriesModalState.rootId,
+                baseId: activeSeriesModalState.rootId,
+                title: activeSeriesModalState.title,
+                poster: activeSeriesModalState.poster || BRAND_LOGO,
+                seasonNum: sNum,
+                episodeNum: eNum,
+                epTitle,
+                videos: activeSeriesModalState.videos,
+                videoIndex: videoIdx,
+                badgeInfo: activeSeriesModalState.badgeInfo
+            };
+            openStreamPicker('series', vid.id, `${activeSeriesModalState.title} • ${epTitle}`, eNum, false, activeSeriesModalState.poster, true);
+        }
+
+        function playPrimarySeriesAction() {
+            if (!activeSeriesModalState) return;
+            playSeriesEpisodeDirect(activeSeriesModalState.primaryVideoIndex || 0);
+        }
+
+        function openPrimarySeriesServers() {
+            if (!activeSeriesModalState) return;
+            if (activeSeriesModalState.directStreamsMode) {
+                openStreamPicker('series', activeSeriesModalState.rootId, activeSeriesModalState.title, 1, false, activeSeriesModalState.poster, true);
+                return;
+            }
+            openEpisodeServers(activeSeriesModalState.primaryVideoIndex || 0);
+        }
+
+        function closeSeriesDetailModal(fromAction = false) {
+            const modal = document.getElementById('series-detail-modal');
+            if (modal) modal.classList.remove('open');
+            if (!fromAction) restoreFocusAfterModal();
+        }
+
+        async function openStreamPicker(type, id, title, episodeNum = 1, autoPlay = false, poster = null, forceServerPicker = false) {
+            const looksLikeSeriesRoot = (
+                type === 'series' ||
+                (id && (
+                    id.startsWith('native:ds:') ||
+                    id.startsWith('native:ab:') ||
+                    id.startsWith('native:ga:') ||
+                    id.startsWith('native:anikoto:') ||
+                    id.startsWith('native:anime:') ||
+                    id.startsWith('native:cartoon:') ||
+                    id.startsWith('native:toonstream:') ||
+                    (id.startsWith('native:mb:') && id.split(':')[3] === '2')
+                ))
+            ) && !isChildEpisodeId(id);
+
+            // Route all Series, Desi Serials, Anime, Cartoons & Audiobooks to the Netflix / Prime Series Drawer!
+            if (looksLikeSeriesRoot && !autoPlay && !forceServerPicker) {
+                return openSeriesDetailModal(id, title, poster);
+            }
+
+            rememberFocusBeforeModal();
             if (type === 'series') {
-                const parts = id.split(':');
-                const baseId = parts.length >= 3 ? `${parts[0]}:${parts[1]}:${parts[2]}` : id;
-                currentSeriesContext = { type, id, title, episodeNum, baseId };
+                if (!currentSeriesContext || currentSeriesContext.id !== id) {
+                    const parts = (id || '').split(':');
+                    const baseId = parts.length >= 3 ? `${parts[0]}:${parts[1]}:${parts[2]}` : id;
+                    currentSeriesContext = { ...(currentSeriesContext || {}), type, id, videoId: id, title, episodeNum, baseId };
+                }
             } else {
                 currentSeriesContext = null;
             }
@@ -4899,127 +6292,14 @@
             updatePickerWatchlistBtn();
             document.getElementById('sheet-title-text').innerText = cleanTitle(title);
             const container = document.getElementById('stream-options-container');
-            // Render episode selector for anime / series when ID supports colon episode schema
-            let epSelectorHtml = '';
-            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('native:mb:') && !id.startsWith('native:mbep:') && !id.startsWith('native:ds:') && !id.startsWith('native:dsep:') && !id.startsWith('native:ab:') && !id.startsWith('native:abch:') && !id.startsWith('native:ga:') && !id.startsWith('native:gach:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
-                const parts = id.split(':');
-                let baseId = parts[0];
-                if (parts.length >= 3 && !isNaN(parts[parts.length - 1])) {
-                    baseId = parts.slice(0, -2).join(':');
-                }
-                epSelectorHtml = `
-                    <div style="margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
-                        <div style="font-size: 11px; font-weight: 700; color: var(--gold); margin-bottom: 6px; text-transform: uppercase;">Episode Selection:</div>
-                        <div style="display: flex; gap: 6px; overflow-x: auto; padding: 2px 0;">
-                            ${[1, 2, 3, 4, 5, 6, 7, 8].map(ep => `
-                                <button type="button" class="chip-pill ${ep === episodeNum ? 'active' : ''} focusable" style="padding: 4px 10px; font-size: 11px;" onclick="openStreamPicker('${type}', '${baseId}:1:${ep}', '${escapeHtml(title)}', ${ep})">Ep ${ep}</button>
-                            `).join('')}
-                            <input type="number" min="1" max="3000" placeholder="Ep #" style="width: 62px; background: rgba(0,0,0,0.6); border: 1px solid var(--border-gold); color: #fff; padding: 4px 8px; border-radius: 6px; font-size: 11px;" onkeydown="if(event.key==='Enter'&&this.value){openStreamPicker('${type}', '${baseId}:1:'+this.value, '${escapeHtml(title)}', parseInt(this.value));}">
-                        </div>
-                    </div>
-                `;
-            }
-            container.innerHTML = epSelectorHtml + '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
+            container.innerHTML = '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
             document.getElementById('stream-picker-modal').classList.add('open');
             try {
                 let effectiveType = type || 'movie';
                 if (id && (id.includes('CastleTV') || id.includes('series') || type === 'series' || id.includes('Season'))) {
                     effectiveType = 'series';
                 }
-                // Rich Multi-Season & Episode / Chapter Picker via /meta/series/
-                const isRichMetaSeries = type === 'series' && id && (
-                    id.startsWith('native:castle:') || id.startsWith('cnc:Q2FzdGxlVFY') ||
-                    id.startsWith('native:mb:') || id.startsWith('native:mbep:') ||
-                    id.startsWith('native:ds:') || id.startsWith('native:dsep:') ||
-                    id.startsWith('native:ab:') || id.startsWith('native:abch:') ||
-                    id.startsWith('native:ga:') || id.startsWith('native:gach:')
-                );
-                if (isRichMetaSeries) {
-                    const isChildEp = id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || id.startsWith('native:gach:') || (id.startsWith('native:castle:') && id.split(':').length >= 4);
-                    if (!isChildEp) {
-                        window.activeSeriesRootId = id;
-                        window.activeSeriesRootTitle = cleanTitle(title);
-                    }
-                }
-                const metaPromise = (async () => {
-                    if (!isRichMetaSeries || !window.activeSeriesRootId) return null;
-                    window.seriesMetaCache = window.seriesMetaCache || {};
-                    if (window.seriesMetaCache[window.activeSeriesRootId]) return window.seriesMetaCache[window.activeSeriesRootId];
-                    try {
-                        const mr = await fetch(`${API_BASE}/meta/series/${encodeURIComponent(window.activeSeriesRootId)}.json`);
-                        const md = await mr.json();
-                        if (md?.meta?.videos?.length) {
-                            window.seriesMetaCache[window.activeSeriesRootId] = md.meta;
-                            return md.meta;
-                        }
-                    } catch (e) {}
-                    return null;
-                })();
-
-                let streams = [];
-                // 1. Primary Query
-                const streamEndpoints = [
-                    `${API_BASE}/stream/${effectiveType}/${encodeURIComponent(id)}.json`
-                ];
-                for (const ep of streamEndpoints) {
-                    try {
-                        const controller = new AbortController();
-                        const tId = setTimeout(() => controller.abort(), 14000);
-                        const res = await fetch(ep, { signal: controller.signal });
-                        clearTimeout(tId);
-                        if (res.ok) {
-                            const data = await res.json();
-                            if (Array.isArray(data?.streams) && data.streams.length > 0) {
-                                streams = data.streams;
-                                break;
-                            }
-                        }
-                    } catch(e) {}
-                }
-                const richMeta = await metaPromise;
-                if (richMeta && Array.isArray(richMeta.videos) && richMeta.videos.length > 0) {
-                    const seasons = [...new Set(richMeta.videos.map(v => Number(v.season) || 1))].sort((a, b) => a - b);
-                    const activeVid = richMeta.videos.find(v => v.id === id) || richMeta.videos[0];
-                    const curSeason = window.selectedPickerSeason && seasons.includes(window.selectedPickerSeason)
-                        ? window.selectedPickerSeason
-                        : (Number(activeVid?.season) || seasons[0] || 1);
-                    const epsForSeason = richMeta.videos.filter(v => (Number(v.season) || 1) === curSeason);
-                    const rootTitleSafe = escapeHtml(window.activeSeriesRootTitle || cleanTitle(title));
-                    const seasonOpts = seasons.length > 1
-                        ? `<select class="source-select" style="padding:3px 8px; font-size:11px; margin-right:8px;" onchange="window.selectedPickerSeason=Number(this.value); const firstV=(window.seriesMetaCache[window.activeSeriesRootId]?.videos||[]).find(x=>(Number(x.season)||1)===Number(this.value)); if(firstV){openStreamPicker('series', firstV.id, '${rootTitleSafe} • '+firstV.title, firstV.episode||1);}">${seasons.map(sn => `<option value="${sn}" ${sn === curSeason ? 'selected' : ''}>Season ${sn}</option>`).join('')}</select>`
-                        : '';
-                    epSelectorHtml = `
-                        <div style="margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
-                                <span style="font-size: 11px; font-weight: 700; color: var(--gold); text-transform: uppercase;">Select Episode / Chapter (${epsForSeason.length}):</span>
-                                ${seasonOpts}
-                            </div>
-                            <div style="display: flex; gap: 6px; overflow-x: auto; padding: 4px 0;">
-                                ${epsForSeason.map((v, i) => {
-                                    const isAct = (v.id === id) || (!id.includes('ep:') && !id.includes('ch:') && id.split(':').length < 4 && i === 0);
-                                    const lbl = v.title && v.title.length <= 24 ? escapeHtml(v.title) : `Ep ${v.episode || (i + 1)}`;
-                                    const fullLbl = escapeHtml(`${window.activeSeriesRootTitle || cleanTitle(title)} • ${v.title || ('Ep ' + (i + 1))}`);
-                                    return `<button type="button" class="chip-pill ${isAct ? 'active' : ''} focusable" style="padding: 5px 11px; font-size: 11px; white-space:nowrap;" onclick="window.selectedPickerSeason=${curSeason}; openStreamPicker('series', '${v.id}', '${fullLbl}', ${v.episode || (i + 1)})">${lbl}</button>`;
-                                }).join('')}
-                            </div>
-                        </div>
-                    `;
-                }
-                // 2. Intelligent Auto-Fallback: Query other candidate types if 0 streams returned
-                if (streams.length === 0) {
-                    const fallbackTypes = (effectiveType === 'series') ? ['series', 'other', 'movie'] : ['movie', 'other', 'series'];
-                    for (const fbType of fallbackTypes) {
-                        if (fbType === effectiveType) continue;
-                        try {
-                            const res = await fetch(`${API_BASE}/stream/${fbType}/${encodeURIComponent(id)}.json`);
-                            const data = await res.json();
-                            if (Array.isArray(data?.streams) && data.streams.length > 0) {
-                                streams = data.streams;
-                                break;
-                            }
-                        } catch(e) {}
-                    }
-                }
+                const streams = await fetchCachedEpisodeStreams(effectiveType, id);
                 if (streams.length === 0) {
                     const isMovieBox = (id || '').includes('MovieBox') || (id || '').includes('TW92aWVCb3h');
                     container.innerHTML = `
@@ -5032,7 +6312,7 @@
                                     : 'This title is temporarily undergoing upstream server maintenance. Please try an alternate source or engine from the source dropdown.'}
                             </div>
                             <div style="margin-top:18px;">
-                                <button type="button" class="btn-primary focusable" onclick="closeStreamPicker(); navigateToPage('series');" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; font-size:13px; background:var(--gold); color:#000; font-weight:700; border-radius:8px; cursor:pointer;">
+                                <button type="button" class="btn-primary focusable" tabindex="0" onclick="closeStreamPicker(); navigateToPage('series');" style="display:inline-flex; align-items:center; gap:8px; padding:10px 20px; font-size:13px; background:var(--gold); color:#000; font-weight:700; border-radius:8px; cursor:pointer;">
                                     <i class="fas fa-arrow-left"></i> Browse Castle TV Series
                                 </button>
                             </div>
@@ -5040,52 +6320,24 @@
                     `;
                     return;
                 }
-                // 🌟 Smart Multi-Tier Stream Classifier & Prioritization
-                function getStreamMeta(s) {
-                    const u = (s.url || '').toLowerCase();
-                    const n = (s.name || '').toLowerCase();
-                    const t = (s.title || '').toLowerCase();
-                    const isCastle = n.includes('castle') || t.includes('castle') || u.includes('hscow.com') || u.includes('hlowb.com');
-                    const isAniKoto = u.includes('/api/anime/stream') || n.includes('anikoto');
-                    const isVerifiedChannel = u.includes('pages.dev') || u.includes('smartplaytv') || u.includes('intoday.in') || u.includes('vidgyor') || u.includes('wurl.tv');
-                    const isSports = u.includes('/d/master.m3u8') || u.includes('cncverse.dpdns.org') || u.includes('sport') || u.includes('cricket') || u.includes('tapmad') || u.includes('cloudfront.net/live') || u.includes('msnetworks.net') || n.includes('sportzx') || n.includes('playfy') || n.includes('playztv') || n.includes('livxow') || t.includes('fancode') || t.includes('willow') || t.includes('sonyliv') || t.includes('a sports') || t.includes('ten sports') || t.includes('ptv') || t.includes('tapmad') || t.includes('tamasha');
-                    if (isCastle || isAniKoto || isVerifiedChannel || isSports || u.includes('.m3u8') || u.includes('/proxy/stream') || u.includes('.mp3') || u.includes('icecast')) {
-                        return {
-                            tier: 1,
-                            isWeb: true,
-                            badgeHtml: '<span class="badge-format-web"><i class="fas fa-circle-check"></i> In-App Player (Instant Browser Play)</span>',
-                            playBtnTitle: 'Play in In-App Cinema Player'
-                        };
-                    }
-                    const isMkv = u.includes('.mkv') || u.includes('pub-') || u.includes('r2.dev') || u.includes('googleusercontent') || u.includes('drive.google') || u.includes('hubdrive') || u.includes('hubcloud') || n.includes('mkv') || t.includes('mkv') || n.includes('hdhub4u') || n.includes('vegamovies');
-                    if (isMkv) {
-                        return {
-                            tier: 3,
-                            isWeb: false,
-                            badgeHtml: '<span class="badge-format-mkv"><i class="fas fa-bolt"></i> 4K Ultra HD • VLC / MX Recommended</span>',
-                            playBtnTitle: 'Try Play (VLC Recommended for 4K Atmos)'
-                        };
-                    }
-                    return {
-                        tier: 2,
-                        isWeb: u.includes('.m3u8') || u.includes('/proxy/stream'),
-                        badgeHtml: '<span class="badge-format-cloud"><i class="fas fa-cloud"></i> Cloud Stream (VLC / Browser)</span>',
-                        playBtnTitle: 'Play Cloud Stream'
-                    };
-                }
-                // Smart Sorting: Guaranteed In-App Web Play (Castle TV) ALWAYS at the very top (#1, #2, #3)!
-                streams.sort((a, b) => {
-                    const metaA = getStreamMeta(a);
-                    const metaB = getStreamMeta(b);
-                    return metaA.tier - metaB.tier;
-                });
+                const getStreamMeta = classifyStreamMeta;
                 if (autoPlay && streams.length > 0) {
                     const webStream = streams.find(s => getStreamMeta(s).isWeb) || streams[0];
                     closeStreamPicker(true);
                     launchCinemaPlayer(webStream.url, `${title} - Ep ${episodeNum}`, streams, streams.indexOf(webStream));
                     return;
                 }
-                container.innerHTML = epSelectorHtml;
+                container.innerHTML = '';
+                if (currentSeriesContext && currentSeriesContext.rootId) {
+                    const backRow = document.createElement('div');
+                    backRow.style.cssText = 'margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;';
+                    backRow.innerHTML = `
+                        <button type="button" class="chip-pill focusable" tabindex="0" style="font-size:12px;" onclick="const rId=currentSeriesContext.rootId, rT=currentSeriesContext.title, rP=currentSeriesContext.poster; closeStreamPicker(true); openSeriesDetailModal(rId, rT, rP);">
+                            <i class="fas fa-arrow-left"></i> Back to All Seasons & Episodes
+                        </button>
+                    `;
+                    container.appendChild(backRow);
+                }
                 const hasWebPlay = streams.some(s => getStreamMeta(s).tier === 1);
                 if (!hasWebPlay) {
                     const banner = document.createElement('div');
@@ -5160,26 +6412,53 @@
                     });
                     container.appendChild(card);
                 });
+                setTimeout(() => {
+                    container.querySelector('.btn-stream-play, .stream-entry-card, .focusable')?.focus();
+                }, 40);
             } catch (err) {
                 container.innerHTML = '<div style="color:var(--live-red); padding:30px; text-align:center;">Failed to resolve streams from cloud server.</div>';
             }
         }
         function closeStreamPicker(fromAction = false) {
             document.getElementById('stream-picker-modal').classList.remove('open');
+            if (!fromAction) restoreFocusAfterModal();
         }
         
         function playNextEpisode() {
             if (currentSeriesContext && currentSeriesContext.type === 'series') {
+                if (Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos.length > 0) {
+                    const nextIdx = (currentSeriesContext.videoIndex || 0) + 1;
+                    if (nextIdx < currentSeriesContext.videos.length) {
+                        const nextV = currentSeriesContext.videos[nextIdx];
+                        showToast(`Auto-Playing S${nextV.season || 1}:E${nextV.episode || (nextIdx + 1)}...`, 'fa-forward-step');
+                        playSeriesEpisodeDirect(nextIdx, currentSeriesContext);
+                        return;
+                    }
+                    showToast('You have reached the latest episode!', 'fa-circle-check');
+                    return;
+                }
                 const nextEp = (currentSeriesContext.episodeNum || 1) + 1;
                 showToast(`Auto-Playing Episode ${nextEp}...`, 'fa-forward-step');
                 openStreamPicker(currentSeriesContext.type, `${currentSeriesContext.baseId}:1:${nextEp}`, currentSeriesContext.title, nextEp, true);
             }
         }
         function playPreviousEpisode() {
-            if (currentSeriesContext && currentSeriesContext.type === 'series' && currentSeriesContext.episodeNum > 1) {
-                const prevEp = currentSeriesContext.episodeNum - 1;
-                showToast(`Loading Episode ${prevEp}...`, 'fa-backward-step');
-                openStreamPicker(currentSeriesContext.type, `${currentSeriesContext.baseId}:1:${prevEp}`, currentSeriesContext.title, prevEp, true);
+            if (currentSeriesContext && currentSeriesContext.type === 'series') {
+                if (Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos.length > 0) {
+                    const prevIdx = (currentSeriesContext.videoIndex || 0) - 1;
+                    if (prevIdx >= 0) {
+                        const prevV = currentSeriesContext.videos[prevIdx];
+                        showToast(`Loading S${prevV.season || 1}:E${prevV.episode || (prevIdx + 1)}...`, 'fa-backward-step');
+                        playSeriesEpisodeDirect(prevIdx, currentSeriesContext);
+                        return;
+                    }
+                    return;
+                }
+                if (currentSeriesContext.episodeNum > 1) {
+                    const prevEp = currentSeriesContext.episodeNum - 1;
+                    showToast(`Loading Episode ${prevEp}...`, 'fa-backward-step');
+                    openStreamPicker(currentSeriesContext.type, `${currentSeriesContext.baseId}:1:${prevEp}`, currentSeriesContext.title, prevEp, true);
+                }
             }
         }
         // ==========================================
@@ -5442,10 +6721,18 @@
             const epListBtn = document.getElementById('btn-player-episodes');
             const epNumSpan = document.getElementById('player-current-ep-num');
             if (currentSeriesContext && currentSeriesContext.type === 'series') {
-                if (nextBtn) nextBtn.style.display = 'inline-flex';
-                if (prevBtn) prevBtn.style.display = (currentSeriesContext.episodeNum > 1) ? 'inline-flex' : 'none';
+                const hasVideos = Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos.length > 0;
+                const curIdx = currentSeriesContext.videoIndex || 0;
+                const canNext = hasVideos ? (curIdx + 1 < currentSeriesContext.videos.length) : true;
+                const canPrev = hasVideos ? (curIdx > 0) : (currentSeriesContext.episodeNum > 1);
+                if (nextBtn) nextBtn.style.display = canNext ? 'inline-flex' : 'none';
+                if (prevBtn) prevBtn.style.display = canPrev ? 'inline-flex' : 'none';
                 if (epListBtn) epListBtn.style.display = 'inline-flex';
-                if (epNumSpan) epNumSpan.innerText = currentSeriesContext.episodeNum || 1;
+                if (epNumSpan) {
+                    epNumSpan.innerText = currentSeriesContext.seasonNum && hasVideos
+                        ? `S${currentSeriesContext.seasonNum}:E${currentSeriesContext.episodeNum || 1}`
+                        : (currentSeriesContext.episodeNum || 1);
+                }
             } else {
                 if (nextBtn) nextBtn.style.display = 'none';
                 if (prevBtn) prevBtn.style.display = 'none';
@@ -5491,13 +6778,18 @@
                     }
                 }
                 if (video.currentTime > 10 && Math.floor(video.currentTime) % 5 === 0) {
+                    const resolvedPoster = (currentSeriesContext && currentSeriesContext.poster) || (window.currentPickerItem && window.currentPickerItem.poster) || BRAND_LOGO;
                     saveWatchProgress({
                         title: activeStreamTitle,
                         url: currentPlayingUrl,
                         time: video.currentTime,
                         duration: video.duration || 0,
-                        poster: BRAND_LOGO
+                        poster: resolvedPoster,
+                        seriesRootId: currentSeriesContext ? currentSeriesContext.rootId : undefined
                     });
+                    if (currentSeriesContext && currentSeriesContext.rootId) {
+                        saveSeriesEpisodeProgress(currentSeriesContext, video.currentTime, video.duration || 0);
+                    }
                 }
             });
             const applyResume = () => {
@@ -5933,24 +7225,31 @@
         function togglePlayerFullscreen() {
             const modal = document.getElementById('cinema-player-modal');
             const video = document.querySelector('#player-screen-wrap video');
-            const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+            const isFull = document.fullscreenElement || document.webkitFullscreenElement || (video && video.webkitDisplayingFullscreen);
             if (!isFull) {
-                if (modal.requestFullscreen) {
+                if (video && video.webkitEnterFullscreen && !document.fullscreenEnabled && !document.webkitFullscreenEnabled) {
+                    try { video.webkitEnterFullscreen(); return; } catch (e) {}
+                }
+                if (modal && modal.requestFullscreen) {
                     modal.requestFullscreen().catch(() => {
-                        if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                        if (video && video.webkitEnterFullscreen) {
+                            try { video.webkitEnterFullscreen(); } catch (e) {}
+                        }
                     });
-                } else if (modal.webkitRequestFullscreen) {
-                    modal.webkitRequestFullscreen();
+                } else if (modal && modal.webkitRequestFullscreen) {
+                    try { modal.webkitRequestFullscreen(); } catch (e) {
+                        if (video && video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+                    }
                 } else if (video && video.webkitEnterFullscreen) {
-                    video.webkitEnterFullscreen();
+                    try { video.webkitEnterFullscreen(); } catch (e) {}
                 }
             } else {
-                if (document.exitFullscreen) {
+                if (document.exitFullscreen && document.fullscreenElement) {
                     document.exitFullscreen().catch(() => {});
-                } else if (document.webkitExitFullscreen) {
+                } else if (document.webkitExitFullscreen && document.webkitFullscreenElement) {
                     document.webkitExitFullscreen();
                 } else if (video && video.webkitExitFullscreen) {
-                    video.webkitExitFullscreen();
+                    try { video.webkitExitFullscreen(); } catch (e) {}
                 }
             }
         }
@@ -6181,18 +7480,22 @@
             } catch(e) {}
         }
         function updatePickerWatchlistBtn() {
-            const btn = document.getElementById('btn-picker-watchlist');
-            if (!btn || !window.currentPickerItem) return;
+            if (!window.currentPickerItem) return;
             const inList = isItemInWatchlist(window.currentPickerItem.id);
-            if (inList) {
-                btn.innerHTML = '<i class="fas fa-check"></i> <span>In Watchlist</span>';
-                btn.style.background = 'rgba(229, 169, 59, 0.35)';
-                btn.style.borderColor = 'var(--gold)';
-            } else {
-                btn.innerHTML = '<i class="fas fa-bookmark"></i> <span>Watchlist</span>';
-                btn.style.background = 'rgba(229, 169, 59, 0.15)';
-                btn.style.borderColor = 'var(--border-gold)';
-            }
+            [document.getElementById('btn-picker-watchlist'), document.getElementById('btn-series-watchlist')].forEach(btn => {
+                if (!btn) return;
+                if (inList) {
+                    btn.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> <span>In Watchlist</span>';
+                    btn.style.background = 'rgba(229, 169, 59, 0.35)';
+                    btn.style.borderColor = 'var(--gold)';
+                    btn.style.color = 'var(--gold)';
+                } else {
+                    btn.innerHTML = '<i class="fas fa-bookmark" aria-hidden="true"></i> <span>Watchlist</span>';
+                    btn.style.background = 'rgba(229, 169, 59, 0.15)';
+                    btn.style.borderColor = 'var(--border-gold)';
+                    btn.style.color = 'var(--gold)';
+                }
+            });
         }
         function renderWatchlistRail() {
             try {
@@ -6624,20 +7927,49 @@
             
             const grid = document.getElementById('player-episodes-grid');
             if (grid) {
-                const currentEp = currentSeriesContext.episodeNum || 1;
-                const totalEps = Math.max(16, currentEp + 8);
-                grid.innerHTML = Array.from({ length: totalEps }, (_, i) => i + 1).map(ep => `
-                    <button class="ep-pill ${ep === currentEp ? 'active' : ''} focusable" onclick="switchPlayerEpisode(${ep})">Ep ${ep}</button>
-                `).join('');
+                if (Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos.length > 0) {
+                    const curIdx = currentSeriesContext.videoIndex || 0;
+                    const multiSeason = new Set(currentSeriesContext.videos.map(v => Number(v.season) || 1)).size > 1;
+                    grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(120px, 1fr))';
+                    grid.innerHTML = currentSeriesContext.videos.map((v, idx) => {
+                        const sNum = Number(v.season) || 1;
+                        const eNum = v.episode || (idx + 1);
+                        const shortLbl = multiSeason ? `S${sNum}:E${eNum}` : (v.title && v.title.length <= 16 ? escapeHtml(v.title) : `Ep ${eNum}`);
+                        return `<button type="button" class="ep-pill ${idx === curIdx ? 'active' : ''} focusable" tabindex="0" onclick="switchPlayerVideoIndex(${idx})">${shortLbl}</button>`;
+                    }).join('');
+                } else {
+                    grid.style.gridTemplateColumns = '';
+                    const currentEp = currentSeriesContext.episodeNum || 1;
+                    const totalEps = Math.max(16, currentEp + 8);
+                    grid.innerHTML = Array.from({ length: totalEps }, (_, i) => i + 1).map(ep => `
+                        <button type="button" class="ep-pill ${ep === currentEp ? 'active' : ''} focusable" tabindex="0" onclick="switchPlayerEpisode(${ep})">Ep ${ep}</button>
+                    `).join('');
+                }
             }
             document.getElementById('player-episodes-modal').classList.add('open');
+            setTimeout(() => {
+                document.querySelector('#player-episodes-grid .ep-pill.active, #player-episodes-grid .ep-pill')?.focus();
+            }, 40);
         }
         function closePlayerEpisodesModal() {
             document.getElementById('player-episodes-modal').classList.remove('open');
         }
+        function switchPlayerVideoIndex(videoIdx) {
+            closePlayerEpisodesModal();
+            if (currentSeriesContext && Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos[videoIdx]) {
+                playSeriesEpisodeDirect(videoIdx, currentSeriesContext);
+            }
+        }
         function switchPlayerEpisode(epNum) {
             closePlayerEpisodesModal();
             if (currentSeriesContext && currentSeriesContext.type === 'series') {
+                if (Array.isArray(currentSeriesContext.videos) && currentSeriesContext.videos.length > 0) {
+                    const foundIdx = currentSeriesContext.videos.findIndex(v => Number(v.episode) === Number(epNum));
+                    if (foundIdx !== -1) {
+                        playSeriesEpisodeDirect(foundIdx, currentSeriesContext);
+                        return;
+                    }
+                }
                 showToast(`Loading Episode ${epNum}...`, 'fa-play');
                 openStreamPicker(currentSeriesContext.type, `${currentSeriesContext.baseId}:1:${epNum}`, currentSeriesContext.title, epNum, true);
             }
@@ -6728,31 +8060,234 @@
             }
         }
         // ==========================================
-        // 📺 SPATIAL TV NAVIGATION (10-FOOT D-PAD)
+        // 📺 SPATIAL TV NAVIGATION (10-FOOT D-PAD — ANDROID TV / TIZEN / WEBOS / FIRE TV)
         // ==========================================
-        function initSpatialNavigation() {
-            window.addEventListener('keydown', (e) => {
-                if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
-                    if (e.key === 'Escape') document.activeElement.blur();
+        let _focusReturnStack = [];
+
+        function rememberFocusBeforeModal() {
+            const active = document.activeElement;
+            if (active && active !== document.body && !active.closest('.stream-picker-modal, .series-detail-modal, .cinema-player-modal')) {
+                _focusReturnStack.push(active);
+                if (_focusReturnStack.length > 6) _focusReturnStack.shift();
+            }
+        }
+
+        function restoreFocusAfterModal() {
+            while (_focusReturnStack.length > 0) {
+                const el = _focusReturnStack.pop();
+                if (el && document.contains(el) && isFocusableVisible(el)) {
+                    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
                     return;
                 }
-                const playerModal = document.getElementById('cinema-player-modal');
-                if (playerModal && playerModal.classList.contains('open')) {
+            }
+        }
+
+        function isTvBackKey(e) {
+            return e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'XF86Back' || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 461;
+        }
+
+        function isTvOkKey(e) {
+            return e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
+        }
+
+        function isFocusableVisible(el) {
+            if (!el || el.disabled) return false;
+            if (typeof el.checkVisibility === 'function') {
+                if (!el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) return false;
+            } else if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') {
+                return false;
+            }
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+        }
+
+        function getActiveModalContainer() {
+            const modalOrder = [
+                'pin-lock-modal',
+                'sleep-timer-modal',
+                'player-episodes-modal',
+                'external-player-modal',
+                'shortcuts-modal',
+                'speedtest-modal',
+                'sync-modal',
+                'settings-modal',
+                'plugin-hub-modal',
+                'gujarati-vault-modal',
+                'cinema-player-modal',
+                'stream-picker-modal',
+                'series-detail-modal'
+            ];
+            for (const id of modalOrder) {
+                const el = document.getElementById(id);
+                if (el && el.classList.contains('open') && !el.classList.contains('minimized')) {
+                    return el;
+                }
+            }
+            return null;
+        }
+
+        function getScopedFocusables() {
+            const activeModal = getActiveModalContainer();
+            if (activeModal) {
+                return Array.from(activeModal.querySelectorAll('.focusable')).filter(isFocusableVisible);
+            }
+            const roots = [
+                document.querySelector('header'),
+                document.querySelector('.tab-view.active'),
+                document.getElementById('mini-player-bar'),
+                document.querySelector('.bottom-nav-bar')
+            ].filter(Boolean);
+            const items = [];
+            roots.forEach(root => {
+                root.querySelectorAll('.focusable').forEach(el => {
+                    if (isFocusableVisible(el)) items.push(el);
+                });
+            });
+            return items;
+        }
+
+        function findSpatialCandidate(current, candidates, direction) {
+            const cur = current.getBoundingClientRect();
+            const curCx = cur.left + cur.width / 2;
+            const curCy = cur.top + cur.height / 2;
+            const tol = 6;
+            const isHoriz = direction === 'ArrowLeft' || direction === 'ArrowRight';
+
+            const directional = [];
+            for (const el of candidates) {
+                if (el === current) continue;
+                const r = el.getBoundingClientRect();
+                let inDir = false;
+                let primaryGap = 0;
+                if (direction === 'ArrowRight') {
+                    inDir = r.left >= cur.right - tol;
+                    primaryGap = Math.max(0, r.left - cur.right);
+                } else if (direction === 'ArrowLeft') {
+                    inDir = r.right <= cur.left + tol;
+                    primaryGap = Math.max(0, cur.left - r.right);
+                } else if (direction === 'ArrowDown') {
+                    inDir = r.top >= cur.bottom - tol;
+                    primaryGap = Math.max(0, r.top - cur.bottom);
+                } else if (direction === 'ArrowUp') {
+                    inDir = r.bottom <= cur.top + tol;
+                    primaryGap = Math.max(0, cur.top - r.bottom);
+                }
+                if (!inDir) continue;
+
+                const cx = r.left + r.width / 2;
+                const cy = r.top + r.height / 2;
+                const perpOverlap = isHoriz
+                    ? (Math.min(cur.bottom, r.bottom) - Math.max(cur.top, r.top)) > 2
+                    : (Math.min(cur.right, r.right) - Math.max(cur.left, r.left)) > 2;
+                const perpOffset = isHoriz ? Math.abs(cy - curCy) : Math.abs(cx - curCx);
+                directional.push({ el, primaryGap, perpOverlap, perpOffset });
+            }
+
+            if (directional.length === 0) return null;
+
+            // 1. Prefer candidates that overlap on the perpendicular axis (same visual row or column)
+            const aligned = directional.filter(c => c.perpOverlap);
+            if (aligned.length > 0) {
+                aligned.sort((a, b) => (a.primaryGap - b.primaryGap) || (a.perpOffset - b.perpOffset));
+                return aligned[0].el;
+            }
+
+            // 2. Weighted geometric fallback across rows/sections
+            directional.sort((a, b) => (a.primaryGap + 2.4 * a.perpOffset) - (b.primaryGap + 2.4 * b.perpOffset));
+            return directional[0].el;
+        }
+
+        function initSpatialNavigation() {
+            window.addEventListener('keydown', (e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey) return;
+                const target = (e.composedPath && e.composedPath()[0]) || e.target || document.activeElement;
+                const isEditable = target && target.matches && target.matches('input, textarea, [contenteditable="true"]');
+                if (isEditable) {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        target.blur();
+                    }
+                    return;
+                }
+                // Allow native <select> dropdowns to handle Up/Down when opened, while Left/Right/Escape still navigate
+                if (target && target.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                    return;
+                }
+
+                const topModal = getActiveModalContainer();
+                if (topModal && topModal.id === 'cinema-player-modal') {
                     handlePlayerKeyNavigation(e);
                     return;
                 }
-                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Backspace'].includes(e.key)) {
+                if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || isTvOkKey(e) || isTvBackKey(e)) {
                     handleKeyNavigation(e);
                 }
             });
         }
+
         function handlePlayerKeyNavigation(e) {
             const video = document.querySelector('#player-screen-wrap video');
-            if (e.key === 'Escape' || e.key === 'Backspace') {
+            const playerHeader = document.querySelector('#cinema-player-modal .player-header');
+            const activeInHeader = playerHeader && playerHeader.contains(document.activeElement);
+
+            if (isTvBackKey(e)) {
                 e.preventDefault();
+                if (activeInHeader && video) {
+                    document.activeElement.blur();
+                    return;
+                }
                 closeCinemaPlayer();
                 return;
             }
+
+            // TV Remote Bar Mode: When focus is in .player-header, Left/Right moves across buttons, Enter clicks, Down returns to video
+            if (activeInHeader) {
+                const headerBtns = Array.from(playerHeader.querySelectorAll('.focusable')).filter(isFocusableVisible);
+                const curIdx = headerBtns.indexOf(document.activeElement);
+                if (e.key === 'ArrowRight' && curIdx !== -1 && curIdx < headerBtns.length - 1) {
+                    e.preventDefault();
+                    headerBtns[curIdx + 1].focus();
+                    headerBtns[curIdx + 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    return;
+                }
+                if (e.key === 'ArrowLeft' && curIdx > 0) {
+                    e.preventDefault();
+                    headerBtns[curIdx - 1].focus();
+                    headerBtns[curIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    return;
+                }
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    document.activeElement.blur();
+                    return;
+                }
+                if (isTvOkKey(e)) {
+                    // Native <button> handles Enter automatically; prevent player pause toggle
+                    e.stopPropagation();
+                    return;
+                }
+            }
+
+            // Up Next overlay quick-confirm with TV remote
+            const upNextOverlay = document.getElementById('up-next-overlay');
+            if (upNextOverlay && upNextOverlay.style.display !== 'none' && isTvOkKey(e) && !upNextOverlay.contains(document.activeElement)) {
+                e.preventDefault();
+                confirmUpNext();
+                return;
+            }
+
+            if (e.key === 'ArrowUp' && playerHeader) {
+                const headerBtns = Array.from(playerHeader.querySelectorAll('.focusable')).filter(isFocusableVisible);
+                if (headerBtns.length > 0) {
+                    e.preventDefault();
+                    const preferred = document.getElementById('btn-player-episodes') && isFocusableVisible(document.getElementById('btn-player-episodes'))
+                        ? document.getElementById('btn-player-episodes')
+                        : headerBtns[0];
+                    preferred.focus();
+                    return;
+                }
+            }
+
             if (!video) return;
             if (e.key === 'ArrowLeft') {
                 e.preventDefault();
@@ -6762,15 +8297,11 @@
                 e.preventDefault();
                 video.currentTime = Math.min((video.duration || 999999), video.currentTime + 10);
                 showSeekFeedback('+10s', 'right');
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                video.volume = Math.min(1, Math.round((video.volume + 0.1) * 10) / 10);
-                showToast(`Volume: ${Math.round(video.volume * 100)}%`, 'fa-volume-high');
             } else if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 video.volume = Math.max(0, Math.round((video.volume - 0.1) * 10) / 10);
                 showToast(`Volume: ${Math.round(video.volume * 100)}%`, 'fa-volume-low');
-            } else if (e.key === ' ' || e.key === 'Enter') {
+            } else if (e.key === ' ' || isTvOkKey(e)) {
                 e.preventDefault();
                 if (video.paused) {
                     video.play().catch(() => {});
@@ -6818,90 +8349,92 @@
                 skipIntro();
             }
         }
+
         function handleKeyNavigation(e) {
-            if (e.key === 'Escape' || e.key === 'Backspace') {
-                if (document.getElementById('cinema-player-modal').classList.contains('open')) {
-                    e.preventDefault();
-                    closeCinemaPlayer();
-                } else if (document.getElementById('sleep-timer-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closeSleepTimerModal();
-                } else if (document.getElementById('stream-picker-modal').classList.contains('open')) {
-                    e.preventDefault();
-                    closeStreamPicker();
-                } else if (document.getElementById('gujarati-vault-modal').classList.contains('open')) {
-                    e.preventDefault();
-                    closeGujaratiVaultModal();
-                } else if (document.getElementById('plugin-hub-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closePluginHubModal();
-                } else if (document.getElementById('speedtest-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closeSpeedTestModal();
-                } else if (document.getElementById('player-episodes-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closePlayerEpisodesModal();
-                } else if (document.getElementById('shortcuts-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closeShortcutsModal();
-                } else if (document.getElementById('sync-modal')?.classList.contains('open')) {
-                    e.preventDefault();
-                    closeSyncModal();
-                } else if (document.getElementById('settings-modal').classList.contains('open')) {
-                    e.preventDefault();
-                    closeSettingsModal();
-                }
-                return;
-            }
-            const focusables = Array.from(document.querySelectorAll('.focusable:not([style*="display: none"])'));
-            const current = document.activeElement;
-            const idx = focusables.indexOf(current);
-            if (idx === -1 || !current) {
-                if (focusables.length > 0) focusables[0].focus();
-                return;
-            }
-            // Horizontal navigation
-            if (e.key === 'ArrowRight' && idx < focusables.length - 1) {
-                focusables[idx + 1].focus();
-                focusables[idx + 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-                e.preventDefault();
-                return;
-            } else if (e.key === 'ArrowLeft' && idx > 0) {
-                focusables[idx - 1].focus();
-                focusables[idx - 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-                e.preventDefault();
-                return;
-            }
-            // 📺 2D Spatial Navigation for Android TV / Smart TV D-Pad (ArrowUp & ArrowDown)
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                const currentRect = current.getBoundingClientRect();
-                const isDown = e.key === 'ArrowDown';
-                const candidates = focusables.filter(el => {
-                    if (el === current || !el.offsetParent) return false;
-                    const r = el.getBoundingClientRect();
-                    return isDown ? (r.top >= currentRect.bottom - 8) : (r.bottom <= currentRect.top + 8);
-                });
-                if (candidates.length > 0) {
-                    const currentCenter = { x: currentRect.left + currentRect.width / 2, y: currentRect.top + currentRect.height / 2 };
-                    let bestCandidate = candidates[0];
-                    let minDistance = Infinity;
-                    candidates.forEach(el => {
-                        const r = el.getBoundingClientRect();
-                        const center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-                        const dx = center.x - currentCenter.x;
-                        const dy = center.y - currentCenter.y;
-                        const dist = Math.sqrt(dx * dx + (dy * dy * 1.8));
-                        if (dist < minDistance) {
-                            minDistance = dist;
-                            bestCandidate = el;
-                        }
-                    });
-                    if (bestCandidate) {
-                        bestCandidate.focus();
-                        bestCandidate.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+            if (isTvBackKey(e)) {
+                if (document.getElementById('pin-lock-modal')?.classList.contains('open')) {
+                    if (enteredPin && enteredPin.length > 0) {
                         e.preventDefault();
+                        backspacePin();
                     }
+                    return;
                 }
+                if (document.getElementById('sleep-timer-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeSleepTimerModal(); return;
+                }
+                if (document.getElementById('player-episodes-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closePlayerEpisodesModal(); return;
+                }
+                if (document.getElementById('external-player-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeExternalPlayerModal(); return;
+                }
+                if (document.getElementById('stream-picker-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeStreamPicker(); return;
+                }
+                if (document.getElementById('series-detail-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeSeriesDetailModal(); return;
+                }
+                if (document.getElementById('cinema-player-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeCinemaPlayer(); return;
+                }
+                if (document.getElementById('gujarati-vault-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeGujaratiVaultModal(); return;
+                }
+                if (document.getElementById('plugin-hub-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closePluginHubModal(); return;
+                }
+                if (document.getElementById('speedtest-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeSpeedTestModal(); return;
+                }
+                if (document.getElementById('shortcuts-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeShortcutsModal(); return;
+                }
+                if (document.getElementById('sync-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeSyncModal(); return;
+                }
+                if (document.getElementById('settings-modal')?.classList.contains('open')) {
+                    e.preventDefault(); closeSettingsModal(); return;
+                }
+                return;
+            }
+
+            const focusables = getScopedFocusables();
+            if (focusables.length === 0) return;
+
+            const current = document.activeElement;
+            const inScope = current && focusables.includes(current);
+
+            // Activate focused non-button cards (poster-card, series-ep-card, channel-card, etc.) on TV Remote OK / Enter
+            if (isTvOkKey(e)) {
+                if (!inScope) {
+                    e.preventDefault();
+                    focusables[0].focus();
+                    return;
+                }
+                const tag = current.tagName;
+                const isNativeInteractive = tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' || (tag === 'A' && current.hasAttribute('href'));
+                if (!isNativeInteractive) {
+                    e.preventDefault();
+                    current.click();
+                }
+                return;
+            }
+
+            if (!inScope) {
+                e.preventDefault();
+                focusables[0].focus();
+                focusables[0].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                return;
+            }
+
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                const next = findSpatialCandidate(current, focusables, e.key);
+                if (next) {
+                    e.preventDefault();
+                    next.focus();
+                    next.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                }
+                // When next is null, do NOT call preventDefault() so native browser scrolling continues at boundaries!
             }
         }
         
@@ -7194,31 +8727,17 @@
         }
 
         async function harvestGujaratiFromCloud() {
+            if (window._gujaratiCloudHarvested) return;
+            window._gujaratiCloudHarvested = true;
             if (!dynamicGujaratiMovies || dynamicGujaratiMovies.length === 0) {
                 initGujaratiLibrary();
             }
             const seenIds = new Set(dynamicGujaratiMovies.map(g => g.id));
-            // 2. Concurrently query all 16 Gujarati search endpoints across cloud scrapers
+            // Rate-limit-safe: query ONLY our 3 server-cached native catalogs once per session (zero 19-request burst!)
             const endpoints = [
                 `${API_BASE}/catalog/movie/native_moviesdrive_movies/search=gujarati.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=gujarati.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati%20series.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=gujarati%20series.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati%20season.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=vitthal.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=oho.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=shemaroo.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=shemaroome.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=jojo.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=natak.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati%202025.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati%202024.json`,
-                `${API_BASE}/catalog/other/cnc_HDHub4U_other/search=gujarati%202023.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=gujarati%202025.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=gujarati%202024.json`,
-                `${API_BASE}/catalog/other/cnc_Rogmovies_other/search=gujarati%202023.json`,
-                `${API_BASE}/catalog/movie/cnc_CastleTV_other/search=gujarati.json`
+                `${API_BASE}/catalog/movie/cnc_CastleTV_other/search=gujarati.json`,
+                `${API_BASE}/catalog/movie/native_hdhub4u_movies/search=gujarati.json`
             ];
             try {
                 await Promise.allSettled(endpoints.map(async url => {
