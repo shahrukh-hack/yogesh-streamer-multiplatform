@@ -1667,6 +1667,118 @@ async function getNativeRadioStream(radioId) {
 }
 
 // ============================================================================
+// 🎧 NATIVE GOLDEN AUDIOBOOKS (Modern Bestsellers • Direct MP3 Chapters)
+// ============================================================================
+let cachedGoldenBooks = null;
+let lastGoldenBooksFetch = 0;
+const goldenBookCache = new Map();
+
+function decodeHtmlEntitiesSimple(s) {
+    return (s || '')
+        .replace(/&#8211;|&#8212;/g, '–')
+        .replace(/&#8217;|&#8216;/g, "'")
+        .replace(/&#8220;|&#8221;/g, '"')
+        .replace(/&#038;|&amp;/g, '&')
+        .replace(/<[^>]+>/g, '')
+        .trim();
+}
+
+async function getNativeGoldenAudiobooksCatalog(searchQuery = '') {
+    const q = (searchQuery || '').trim();
+    const now = Date.now();
+    if (!q && cachedGoldenBooks && (now - lastGoldenBooksFetch < 3600000)) {
+        return cachedGoldenBooks;
+    }
+    try {
+        const apiUrl = q
+            ? `https://goldenaudiobooks.com/wp-json/wp/v2/posts?per_page=12&_fields=id,title,content,excerpt,_links&_embed=wp:featuredmedia&search=${encodeURIComponent(q)}`
+            : 'https://goldenaudiobooks.com/wp-json/wp/v2/posts?per_page=18&_fields=id,title,content,excerpt,_links&_embed=wp:featuredmedia';
+        const posts = await fetchJson(apiUrl, {}, 12000);
+        if (!Array.isArray(posts)) return cachedGoldenBooks || [];
+        const items = [];
+        for (const p of posts) {
+            if (!p || !p.id || !p.title?.rendered) continue;
+            const rawHtml = p.content?.rendered || '';
+            const mp3s = [...new Set((rawHtml.match(/https?:\/\/[^"'\s<>]+\.mp3[^"'\s<>]*/gi) || []))];
+            if (mp3s.length === 0) continue;
+            const cleanTitle = decodeHtmlEntitiesSimple(p.title.rendered).replace(/\s*Audiobook\s*$/i, '').trim();
+            const poster = p._embedded?.['wp:featuredmedia']?.[0]?.source_url || BRAND_LOGO;
+            const desc = decodeHtmlEntitiesSimple(p.excerpt?.rendered || '').slice(0, 220) || `${cleanTitle} • ${mp3s.length} MP3 Chapters`;
+            const id = `native:ga:${p.id}`;
+            const item = {
+                id,
+                name: `🎧 ${cleanTitle}`,
+                type: 'series',
+                poster,
+                background: poster,
+                cat: 'AUDIOBOOKS',
+                imdbRating: '9.2',
+                description: `${cleanTitle} • ${mp3s.length} Chapters • Modern Bestseller MP3`,
+                isWebPlayable: true
+            };
+            goldenBookCache.set(String(p.id), {
+                meta: {
+                    id,
+                    type: 'series',
+                    name: cleanTitle,
+                    poster,
+                    background: poster,
+                    description: desc,
+                    videos: mp3s.map((u, idx) => ({
+                        id: `native:gach:${p.id}:${encodeURIComponent(u)}`,
+                        title: `Part ${idx + 1}`,
+                        season: 1,
+                        episode: idx + 1,
+                        thumbnail: poster
+                    }))
+                },
+                mp3s
+            });
+            items.push(item);
+        }
+        if (!q && items.length > 0) {
+            cachedGoldenBooks = items;
+            lastGoldenBooksFetch = now;
+        }
+        return items;
+    } catch (e) {
+        console.error('GoldenAudiobook catalog error:', e.message);
+        return cachedGoldenBooks || [];
+    }
+}
+
+async function getNativeGoldenAudiobookMeta(postId) {
+    const cached = goldenBookCache.get(String(postId));
+    if (cached?.meta) return cached.meta;
+    try {
+        const p = await fetchJson(`https://goldenaudiobooks.com/wp-json/wp/v2/posts/${encodeURIComponent(postId)}?_embed=1`, {}, 10000);
+        if (!p || !p.id) return null;
+        const mp3s = [...new Set(((p.content?.rendered || '').match(/https?:\/\/[^"'\s<>]+\.mp3[^"'\s<>]*/gi) || []))];
+        const cleanTitle = decodeHtmlEntitiesSimple(p.title?.rendered || 'Audiobook').replace(/\s*Audiobook\s*$/i, '').trim();
+        const poster = p._embedded?.['wp:featuredmedia']?.[0]?.source_url || BRAND_LOGO;
+        const meta = {
+            id: `native:ga:${p.id}`,
+            type: 'series',
+            name: cleanTitle,
+            poster,
+            background: poster,
+            description: decodeHtmlEntitiesSimple(p.excerpt?.rendered || '').slice(0, 220) || cleanTitle,
+            videos: mp3s.map((u, idx) => ({
+                id: `native:gach:${p.id}:${encodeURIComponent(u)}`,
+                title: `Part ${idx + 1}`,
+                season: 1,
+                episode: idx + 1,
+                thumbnail: poster
+            }))
+        };
+        goldenBookCache.set(String(p.id), { meta, mp3s });
+        return meta;
+    } catch (e) {
+        return null;
+    }
+}
+
+// ============================================================================
 // 🎧 NATIVE LIBRIVOX AUDIOBOOKS (Direct archive.org MP3 Chapter Streams)
 // ============================================================================
 let cachedAudiobooks = null;
@@ -4093,6 +4205,50 @@ const server = http.createServer(async (req, res) => {
     }
 
     // Official Yogesh Streamer Plugins Catalog API (from yogesh-streamer-plugins)
+    // 📋 Custom M3U / IPTV Playlist Parser Endpoint (Zero External Dependency)
+    if (pathname === '/api/m3u/parse') {
+        const targetM3u = (parsedUrl.query.url || '').trim();
+        if (!targetM3u || (!targetM3u.startsWith('http://') && !targetM3u.startsWith('https://'))) {
+            res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ error: 'Please provide a valid http:// or https:// M3U playlist URL', metas: [] }));
+            return;
+        }
+        try {
+            const parsedM3u = url.parse(targetM3u);
+            const hLow = (parsedM3u.hostname || '').toLowerCase();
+            if (!hLow || hLow === 'localhost' || hLow.startsWith('127.') || hLow.startsWith('10.') || hLow.startsWith('192.168.') || hLow === '0.0.0.0' || hLow.startsWith('169.254.')) {
+                res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ error: 'Private network URLs are not allowed', metas: [] }));
+                return;
+            }
+            const rawText = await fetchTextSimple(targetM3u, 12000);
+            const parsedChannels = parseM3uPlaylist(rawText, 'custom', 'ENTERTAINMENT').slice(0, 500).map(ch => ({
+                ...ch,
+                url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, false)
+            }));
+            // If the URL itself is a single .m3u8 live stream (no #EXTINF entries), wrap as single playable channel
+            if (parsedChannels.length === 0 && rawText.includes('#EXTM3U')) {
+                const singleUrl = wrapLiveChannelUrl(targetM3u, host, '', '', false);
+                parsedChannels.push({
+                    id: `native:iptv:custom_single`,
+                    name: 'Custom Live Stream',
+                    type: 'tv',
+                    poster: BRAND_LOGO,
+                    cat: 'CUSTOM M3U',
+                    url: singleUrl,
+                    quality: 'Live HD',
+                    isWebPlayable: true
+                });
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas: parsedChannels, count: parsedChannels.length }));
+        } catch (err) {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ error: err.message, metas: [] }));
+        }
+        return;
+    }
+
     if (pathname === '/api/plugins' || pathname === '/api/extensions') {
         try {
             const localPlugins = path.join(__dirname, 'plugins.json');
@@ -4527,6 +4683,41 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        // 🎧 Native GoldenAudiobooks MP3 Resolver (supports book click native:ga: AND single part native:gach:)
+        if (rawId.startsWith('native:ga:')) {
+            const postId = rawId.slice('native:ga:'.length);
+            const meta = await getNativeGoldenAudiobookMeta(postId);
+            const streams = (meta?.videos || []).slice(0, 20).map((ch, idx) => {
+                const parts = ch.id.split(':');
+                const mp3Url = decodeURIComponent(parts.slice(3).join(':') || '');
+                return {
+                    name: `🎧 [Part ${idx + 1}] ${meta?.name || 'Audiobook'}`,
+                    title: `${ch.title} • Modern Bestseller Direct MP3`,
+                    url: mp3Url,
+                    behaviorHints: { notWebReady: false },
+                    isWebPlayable: true
+                };
+            }).filter(s => s.url);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ streams }));
+            return;
+        }
+        if (rawId.startsWith('native:gach:')) {
+            const parts = rawId.split(':');
+            const mp3Url = decodeURIComponent(parts.slice(3).join(':') || '');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({
+                streams: mp3Url ? [{
+                    name: '🎧 [Audiobook MP3] GoldenAudiobook',
+                    title: 'Direct MP3 Audio • Instant In-App Play',
+                    url: mp3Url,
+                    behaviorHints: { notWebReady: false },
+                    isWebPlayable: true
+                }] : []
+            }));
+            return;
+        }
+
         // 🎧 Native LibriVox Audiobook MP3 Resolver (supports both book click native:ab: AND single chapter native:abch:)
         if (rawId.startsWith('native:ab:')) {
             const bookId = rawId.slice('native:ab:'.length);
@@ -4949,9 +5140,20 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        if (pathname.includes('native_goldenaudiobooks')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNativeGoldenAudiobooksCatalog(searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_audiobooks')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
-            const metas = await getNativeAudiobooksCatalog(searchQuery);
+            const [golden, librivox] = await Promise.all([
+                getNativeGoldenAudiobooksCatalog(searchQuery).catch(() => []),
+                getNativeAudiobooksCatalog(searchQuery).catch(() => [])
+            ]);
+            const metas = [...golden, ...librivox];
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
             return;
@@ -5139,6 +5341,14 @@ const server = http.createServer(async (req, res) => {
             const restDs = decodedMetaPath.split('native:ds:')[1].replace('.json', '');
             const [chDs, slugDs] = restDs.split(':');
             const meta = await getNativeDesiSerialMeta(chDs, slugDs);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
+        // 🎧 Native GoldenAudiobook Meta Resolver
+        if (decodedMetaPath.includes('native:ga:')) {
+            const postId = decodedMetaPath.split('native:ga:')[1].replace('.json', '');
+            const meta = await getNativeGoldenAudiobookMeta(postId);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: meta || null }));
             return;

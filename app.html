@@ -2552,7 +2552,7 @@
                         <option value="cnc_HDHub4U_series">💎 HDHub4u 4K / 1080p Ultra HD (MKV Multi-Audio)</option>
                         <option value="native_anikoto_series">⚔️ AniKoto Multi-Audio Anime Hub</option>
                         <option value="cnc_Toonix_other">🌟 Toonix (Anime & Hindi Cartoons)</option>
-                        <option value="native_audiobooks">🎧 LibriVox Free Audiobooks (MP3 Chapters)</option>
+                        <option value="native_audiobooks">🎧 Audiobooks (GoldenAudiobooks + LibriVox MP3)</option>
                     </select>
                 </div>
             </div>
@@ -2671,7 +2671,8 @@
                         <option value="VERIFIED">⚡ Verified 24/7 National Feeds</option>
                         <option value="cnc_JIOTVPlusIND3_tv">📺 Indian Live TV & JioTV+ (880+ Channels • 21 Gujarati)</option>
                         <option value="native_radio_india">📻 Radio India FM (Verified Live Hindi & Gujarati FM)</option>
-                        <option value="native_audiobooks">🎧 Free Audiobooks (LibriVox MP3 Chapters)</option>
+                        <option value="native_audiobooks">🎧 Audiobooks (GoldenAudiobooks + LibriVox MP3)</option>
+                        <option value="CUSTOM_M3U">📋 Custom M3U / IPTV Playlist URL</option>
                     </select>
                 </div>
             </div>
@@ -2684,7 +2685,13 @@
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('MUSIC', this)">🎵 Music Hits</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('GUJARATI', this)">🦁 Gujarati Channels</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('RADIO', this)">📻 Radio India FM</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('CUSTOM_M3U', this)">📋 Custom M3U</button>
                 <button class="chip-pill focusable" tabindex="0" onclick="filterLiveTVCategory('DEVOTIONAL', this)">🕉️ Devotional</button>
+            </div>
+            <div id="custom-m3u-bar" style="display: none; align-items: center; gap: 8px; margin-top: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--border-gold); border-radius: 10px; padding: 8px 12px;">
+                <i class="fas fa-link" style="color: var(--gold);"></i>
+                <input type="url" id="custom-m3u-input" placeholder="Paste any .m3u or .m3u8 IPTV playlist URL here..." style="flex:1; background: transparent; border: none; outline: none; color: #fff; font-size: 13px;">
+                <button type="button" class="chip-pill active focusable" style="padding: 6px 14px; font-size: 12px;" onclick="loadCustomM3uPlaylist()"><i class="fas fa-play"></i> Load M3U</button>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px;">
                 <div class="search-inline-bar">
@@ -4495,7 +4502,7 @@
                     </div>
                 `;
                 card.onclick = () => {
-                    if (c.id && (c.id.startsWith('native:ab:') || c.type === 'series')) {
+                    if (c.id && (c.id.startsWith('native:ab:') || c.id.startsWith('native:ga:') || c.type === 'series')) {
                         openStreamPicker('series', c.id, c.name);
                     } else if (c.url) {
                         launchCinemaPlayer(c.url, c.name, [{ name: 'Direct Stream', url: c.url }], 0);
@@ -4506,7 +4513,40 @@
                 grid.appendChild(card);
             });
         }
+        async function loadCustomM3uPlaylist() {
+            const inp = document.getElementById('custom-m3u-input');
+            const m3uUrl = (inp?.value || '').trim();
+            if (!m3uUrl) return;
+            localStorage.setItem('ys_last_custom_m3u', m3uUrl);
+            const grid = document.getElementById('channels-grid');
+            if (grid) grid.innerHTML = '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
+            try {
+                const res = await fetch(`${API_BASE}/api/m3u/parse?url=${encodeURIComponent(m3uUrl)}`);
+                const data = await res.json();
+                if (Array.isArray(data?.metas) && data.metas.length > 0) {
+                    allLoadedChannels = data.metas;
+                    document.getElementById('livetv-count-badge').innerText = `${allLoadedChannels.length} Custom M3U Channels`;
+                    renderLiveTVGrid(allLoadedChannels);
+                } else {
+                    if (grid) grid.innerHTML = `<div style="color:var(--text-muted); padding:40px; text-align:center; grid-column:1/-1;">No playable streams found in that M3U URL${data?.error ? ' (' + escapeHtml(data.error) + ')' : ''}.</div>`;
+                }
+            } catch (e) {
+                if (grid) grid.innerHTML = '<div style="color:var(--text-muted); padding:40px; text-align:center; grid-column:1/-1;">Failed to fetch M3U playlist.</div>';
+            }
+        }
         function changeLiveTVSource(val) {
+            const bar = document.getElementById('custom-m3u-bar');
+            if (val === 'CUSTOM_M3U') {
+                if (bar) {
+                    bar.style.display = 'flex';
+                    const inp = document.getElementById('custom-m3u-input');
+                    const saved = localStorage.getItem('ys_last_custom_m3u');
+                    if (inp && saved && !inp.value) inp.value = saved;
+                    if (inp) inp.focus();
+                }
+                return;
+            }
+            if (bar) bar.style.display = 'none';
             loadLiveTVPage(val);
         }
         function filterLiveTVCategory(cat, btn) {
@@ -4514,6 +4554,14 @@
                 document.querySelectorAll('#livetv-chips .chip-pill').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
             }
+            if (cat === 'CUSTOM_M3U') {
+                const sel = document.getElementById('livetv-source-select');
+                if (sel) sel.value = 'CUSTOM_M3U';
+                changeLiveTVSource('CUSTOM_M3U');
+                return;
+            }
+            const bar = document.getElementById('custom-m3u-bar');
+            if (bar) bar.style.display = 'none';
             if (cat === 'RADIO') {
                 const sel = document.getElementById('livetv-source-select');
                 if (sel) sel.value = 'native_radio_india';
@@ -4853,7 +4901,7 @@
             const container = document.getElementById('stream-options-container');
             // Render episode selector for anime / series when ID supports colon episode schema
             let epSelectorHtml = '';
-            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('native:mb:') && !id.startsWith('native:mbep:') && !id.startsWith('native:ds:') && !id.startsWith('native:dsep:') && !id.startsWith('native:ab:') && !id.startsWith('native:abch:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
+            if (type === 'series' && id && !id.startsWith('cnc:TW92aWVCb3h') && !id.startsWith('cnc:Q2FzdGxlVFY') && !id.startsWith('native:castle:') && !id.startsWith('native:mb:') && !id.startsWith('native:mbep:') && !id.startsWith('native:ds:') && !id.startsWith('native:dsep:') && !id.startsWith('native:ab:') && !id.startsWith('native:abch:') && !id.startsWith('native:ga:') && !id.startsWith('native:gach:') && !id.startsWith('cnc:SERIdWI0dQ') && !id.startsWith('cnc:Um9nbW92aWVz')) {
                 const parts = id.split(':');
                 let baseId = parts[0];
                 if (parts.length >= 3 && !isNaN(parts[parts.length - 1])) {
@@ -4883,10 +4931,11 @@
                     id.startsWith('native:castle:') || id.startsWith('cnc:Q2FzdGxlVFY') ||
                     id.startsWith('native:mb:') || id.startsWith('native:mbep:') ||
                     id.startsWith('native:ds:') || id.startsWith('native:dsep:') ||
-                    id.startsWith('native:ab:') || id.startsWith('native:abch:')
+                    id.startsWith('native:ab:') || id.startsWith('native:abch:') ||
+                    id.startsWith('native:ga:') || id.startsWith('native:gach:')
                 );
                 if (isRichMetaSeries) {
-                    const isChildEp = id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || (id.startsWith('native:castle:') && id.split(':').length >= 4);
+                    const isChildEp = id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || id.startsWith('native:gach:') || (id.startsWith('native:castle:') && id.split(':').length >= 4);
                     if (!isChildEp) {
                         window.activeSeriesRootId = id;
                         window.activeSeriesRootTitle = cleanTitle(title);
@@ -5000,7 +5049,7 @@
                     const isAniKoto = u.includes('/api/anime/stream') || n.includes('anikoto');
                     const isVerifiedChannel = u.includes('pages.dev') || u.includes('smartplaytv') || u.includes('intoday.in') || u.includes('vidgyor') || u.includes('wurl.tv');
                     const isSports = u.includes('/d/master.m3u8') || u.includes('cncverse.dpdns.org') || u.includes('sport') || u.includes('cricket') || u.includes('tapmad') || u.includes('cloudfront.net/live') || u.includes('msnetworks.net') || n.includes('sportzx') || n.includes('playfy') || n.includes('playztv') || n.includes('livxow') || t.includes('fancode') || t.includes('willow') || t.includes('sonyliv') || t.includes('a sports') || t.includes('ten sports') || t.includes('ptv') || t.includes('tapmad') || t.includes('tamasha');
-                    if (isCastle || isAniKoto || isVerifiedChannel || isSports || u.includes('.m3u8') || u.includes('/proxy/stream')) {
+                    if (isCastle || isAniKoto || isVerifiedChannel || isSports || u.includes('.m3u8') || u.includes('/proxy/stream') || u.includes('.mp3') || u.includes('icecast')) {
                         return {
                             tier: 1,
                             isWeb: true,
@@ -5533,8 +5582,16 @@
                     console.warn('Shaka Player failed to initialize, falling back to Hls.js:', err);
                 }
             }
-            // Playback with Resilient HLS or Native
-            if (Hls.isSupported() && (url.includes('.m3u8') || !url.includes('.mp4'))) {
+            // Playback with Resilient HLS or Native Direct Audio/MP4
+            const isDirectAudio = /\.(mp3|m4a|aac|ogg|wav)(\?|$)/i.test(url) || url.includes('icecast') || url.includes('radio.mp3') || url.includes(':8010') || url.includes(':8570');
+            const isDirectFile = isDirectAudio || /\.(mp4|webm|mkv)(\?|$)/i.test(url);
+            if (isDirectAudio || (title || '').includes('🎧') || (title || '').includes('📻')) {
+                isAudioOnlyMode = true;
+                container.classList.add('audio-only-active');
+                const aBtn = document.getElementById('btn-player-audio-only');
+                if (aBtn) { aBtn.style.color = 'var(--gold)'; aBtn.style.borderColor = 'var(--gold)'; aBtn.style.background = 'rgba(229, 169, 59, 0.25)'; }
+            }
+            if (Hls.isSupported() && !isDirectFile && (url.includes('.m3u8') || url.includes('/proxy/stream/playlist') || !isDirectFile)) {
                 currentHlsEngine = new Hls({
                     enableWorker: true,
                     lowLatencyMode: true,
