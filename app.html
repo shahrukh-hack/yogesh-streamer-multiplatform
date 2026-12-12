@@ -4582,46 +4582,72 @@
             let matchedAnime = (window.cachedAniKotoMetas || []).filter(a => (a.name || '').toLowerCase().includes(q));
             let matchedSports = (allLoadedSports || []).filter(s => (s.name || '').toLowerCase().includes(q));
             let matchedChannels = (allLoadedChannels.length > 0 ? allLoadedChannels : VERIFIED_LIVE_CHANNELS).filter(c => (c.name || '').toLowerCase().includes(q));
-            // Concurrently query native cloud catalogs if local cache has 0 matches
-            const queries = [];
-            if (matchedSeries.length === 0) {
-                queries.push(
-                    fetch(`${API_BASE}/catalog/series/native_web_series/search=${encodeURIComponent(q)}.json`)
-                        .then(r => r.json())
-                        .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
-                        .catch(() => {})
-                );
-            }
-            if (matchedMovies.length === 0) {
-                queries.push(
-                    fetch(`${API_BASE}/catalog/movie/native_hdhub4u_movies/search=${encodeURIComponent(q)}.json`)
-                        .then(r => r.json())
-                        .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
-                        .catch(() => {})
-                );
-                queries.push(
-                    fetch(`${API_BASE}/catalog/movie/cnc_CastleTV_other/search=${encodeURIComponent(q)}.json`)
-                        .then(r => r.json())
-                        .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
-                        .catch(() => {})
-                );
-            }
-            if (matchedSports.length === 0) {
-                queries.push(
-                    fetch(`${API_BASE}/catalog/tv/native_live_sports_tv.json`)
-                        .then(r => r.json())
-                        .then(d => {
-                            if (Array.isArray(d?.metas)) {
-                                const ms = d.metas.filter(s => (s.name || '').toLowerCase().includes(q));
-                                matchedSports.push(...ms);
-                            }
-                        })
-                        .catch(() => {})
-                );
-            }
-            if (queries.length > 0) {
-                await Promise.allSettled(queries);
-            }
+            // Concurrently query ALL native cloud engines so Search finds Castle, MoviesDrive, Desi Serials, Radio, Audiobooks, Live TV & Sports!
+            const encQ = encodeURIComponent(q);
+            const queries = [
+                fetch(`${API_BASE}/catalog/movie/cnc_CastleTV_other/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => {
+                        if (Array.isArray(d?.metas)) {
+                            d.metas.forEach(m => {
+                                if (m.type === 'series') matchedSeries.push(m);
+                                else matchedMovies.push(m);
+                            });
+                        }
+                    })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/movie/native_moviesdrive_movies/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/series/native_web_series/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/series/native_desiserials_series/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/series/native_audiobooks/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/tv/native_radio_india/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedChannels.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/tv/native_live_tv/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedChannels.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/tv/native_live_sports_tv.json`)
+                    .then(r => r.json())
+                    .then(d => {
+                        if (Array.isArray(d?.metas)) {
+                            const ms = d.metas.filter(s => (s.name || '').toLowerCase().includes(q));
+                            matchedSports.push(...ms);
+                        }
+                    })
+                    .catch(() => {})
+            ];
+            await Promise.allSettled(queries);
+
+            // Deduplicate across all matched sections
+            const dedupList = (arr) => {
+                const seenIds = new Set();
+                return arr.filter(x => {
+                    const key = (x && (x.id || x.name)) ? String(x.id || x.name).toLowerCase() : '';
+                    if (!key || seenIds.has(key)) return false;
+                    seenIds.add(key);
+                    return true;
+                });
+            };
+            matchedMovies = dedupList(matchedMovies);
+            matchedSeries = dedupList(matchedSeries);
+            matchedGujarati = dedupList(matchedGujarati);
+            matchedAnime = dedupList(matchedAnime);
+            matchedSports = dedupList(matchedSports);
+            matchedChannels = dedupList(matchedChannels);
             const total = matchedMovies.length + matchedSeries.length + matchedGujarati.length + matchedAnime.length + matchedSports.length + matchedChannels.length;
             if (total === 0) {
                 container.innerHTML = `

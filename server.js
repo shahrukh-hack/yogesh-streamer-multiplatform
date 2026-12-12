@@ -1094,12 +1094,13 @@ function movieBoxPostJson(apiPath, bodyObj, timeoutMs = 10000) {
 async function getNativeMovieBoxCatalog(typeFilter = 'movie', searchQuery = '') {
     const q = (searchQuery || '').trim();
     if (q) {
+        let results = [];
         try {
             const resp = await movieBoxPostJson('/wefeed-h5api-bff/subject/search', {
                 keyword: q, page: 1, perPage: 30, subjectType: typeFilter === 'series' ? 2 : 1
             });
             const items = Array.isArray(resp?.data?.items) ? resp.data.items : [];
-            return items.filter(s => s && s.subjectId && s.title).map(s => {
+            results = items.filter(s => s && s.subjectId && s.title).map(s => {
                 const isSeries = Number(s.subjectType) === 2;
                 const poster = s.cover?.url || '';
                 const dp = encodeURIComponent(s.detailPath || '');
@@ -1115,9 +1116,26 @@ async function getNativeMovieBoxCatalog(typeFilter = 'movie', searchQuery = '') 
                     isWebPlayable: true
                 };
             });
-        } catch (e) {
-            return [];
+        } catch (e) {}
+
+        if (results.length === 0) {
+            const qLow = q.toLowerCase();
+            if (!cachedMbHome) {
+                await getNativeMovieBoxCatalog(null, '').catch(() => []);
+            }
+            const localMatches = (cachedMbHome || []).filter(m =>
+                (!typeFilter || m.type === typeFilter) && (m.name || '').toLowerCase().includes(qLow)
+            );
+            const castleMatches = await getNativeCastleCatalog(q, typeFilter).catch(() => []);
+            const seen = new Set();
+            for (const m of [...localMatches, ...castleMatches]) {
+                if (m && m.id && !seen.has(m.id)) {
+                    seen.add(m.id);
+                    results.push(m);
+                }
+            }
         }
+        return results;
     }
 
     const now = Date.now();
@@ -1910,13 +1928,14 @@ async function getNativeHDHub4uStreams(slug, host = '') {
             }
         }
 
-        // 2. Quality mirrors (hubcdn, hubdrive, hubcloud, etc.)
+        // 2. Quality mirrors (hubcdn, hubdrive, hubcloud, etc.) — skip trailer-only links
         const linkRegex = /href="([^"]+)"[^>]*>([^<]+)<\/a>/gi;
         let lMatch;
         const qualityLinks = [];
         while ((lMatch = linkRegex.exec(pageHtml)) !== null) {
             const lHref = lMatch[1];
             const lText = lMatch[2].trim();
+            if (/trailer|teaser|sample/i.test(lText) || /trailer/i.test(lHref)) continue;
             if (lHref.includes('hubcdn') || lHref.includes('hubdrive') || lHref.includes('hubcloud') || lHref.includes('greenmotors')) {
                 qualityLinks.push({ url: lHref, text: lText });
             }
@@ -1947,15 +1966,12 @@ async function getNativeHDHub4uStreams(slug, host = '') {
             }
         }
 
-        if (streams.length === 0 && qualityLinks.length > 0) {
-            qualityLinks.forEach(q => {
-                streams.push({
-                    name: `💎 HDHub4u ${q.text}`,
-                    title: `${q.text} (Web Stream)`,
-                    url: q.url,
-                    behaviorHints: { notWebReady: false }
-                });
-            });
+        // If no direct HLS/R2 stream was extracted (e.g. trailer-only or encrypted host), fall back to Castle HLS + MoviesDrive R2
+        if (streams.length === 0) {
+            const fallback = await resolveByTitleMultiEngine(slug, false);
+            if (fallback?.streams?.length) {
+                streams.push(...fallback.streams);
+            }
         }
 
         return { streams };
@@ -2024,57 +2040,50 @@ async function getNativeVegaMoviesCatalog() {
 
 async function getNativeVegaMoviesStreams(slug) {
     try {
-        const domains = await getLiveDomains();
-        const baseDomain = domains.vegamovies || 'https://vegamovies.lease';
-        const moviePageUrl = `${baseDomain}/${slug}/`;
-        const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
-
         const streams = [];
 
-        // 1. Direct playdrive.vip web player
-        const playMatch = pageHtml.match(/https?:\/\/(?:www\.)?playdrive\.vip\/e\/[a-zA-Z0-9_-]+/i);
-        if (playMatch) {
-            streams.push({
-                name: '🍿 VegaMovies [Direct Web Player]',
-                title: 'Full HD 1080p • Multi-Audio (Hindi / English / Tamil / Telugu)',
-                url: playMatch[0],
-                isWebPlayable: true,
-                behaviorHints: { notWebReady: false }
-            });
-        }
-
-        // 2. Nexdrive & fastdl direct download / stream mirrors
-        const nexRegex = /href="([^"]*nexdrive[^"]*)"/gi;
-        let nMatch;
-        const nexLinks = [];
-        while ((nMatch = nexRegex.exec(pageHtml)) !== null) {
-            if (!nexLinks.includes(nMatch[1])) {
-                nexLinks.push(nMatch[1]);
-            }
-        }
-
-        for (const nexUrl of nexLinks.slice(0, 4)) {
-            try {
-                const nexHtml = await fetchHtml(nexUrl, { 'Referer': moviePageUrl }, 4500);
-                const fastMatch = /href="([^"]*fastdl[^"]*)"/i.exec(nexHtml);
-                if (fastMatch) {
-                    const fastUrl = fastMatch[1];
-                    const fastHtml = await fetchHtml(fastUrl, { 'Referer': nexUrl }, 4500);
-                    const linkMatch = /link=(https:\/\/video-downloads\.googleusercontent\.com\/[^"&]+)/i.exec(fastHtml);
-                    if (linkMatch) {
-                        const directUrl = linkMatch[1];
-                        streams.push({
-                            name: `🍿 VegaMovies 4K HDR`,
-                            title: `Google Direct Fast Server ${streams.length + 1}`,
-                            url: directUrl,
-                            behaviorHints: {
-                                notWebReady: false
-                            }
-                        });
+        // 1. Run Castle Direct HLS + MoviesDrive R2 resolution in parallel with VegaMovies Google Direct mirrors
+        // (Dead playdrive.vip embeds are intentionally excluded!)
+        const [multiRes, vegaDirect] = await Promise.all([
+            resolveByTitleMultiEngine(slug, false).catch(() => ({ streams: [] })),
+            (async () => {
+                const found = [];
+                try {
+                    const domains = await getLiveDomains();
+                    const baseDomain = domains.vegamovies || 'https://vegamovies.lease';
+                    const moviePageUrl = `${baseDomain}/${slug}/`;
+                    const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, 6000);
+                    const nexRegex = /href="([^"]*nexdrive[^"]*)"/gi;
+                    let nMatch;
+                    const nexLinks = [];
+                    while ((nMatch = nexRegex.exec(pageHtml)) !== null) {
+                        if (!nexLinks.includes(nMatch[1])) nexLinks.push(nMatch[1]);
                     }
-                }
-            } catch(e) {}
-        }
+                    for (const nexUrl of nexLinks.slice(0, 3)) {
+                        try {
+                            const nexHtml = await fetchHtml(nexUrl, { 'Referer': moviePageUrl }, 4500);
+                            const fastMatch = /href="([^"]*fastdl[^"]*)"/i.exec(nexHtml);
+                            if (fastMatch) {
+                                const fastHtml = await fetchHtml(fastMatch[1], { 'Referer': nexUrl }, 4500);
+                                const linkMatch = /link=(https:\/\/video-downloads\.googleusercontent\.com\/[^"&]+)/i.exec(fastHtml);
+                                if (linkMatch) {
+                                    found.push({
+                                        name: `🚀 [4K / VLC] VegaMovies Google Fast ${found.length + 1}`,
+                                        title: `Google Direct High-Speed Server ${found.length + 1}`,
+                                        url: linkMatch[1],
+                                        behaviorHints: { notWebReady: false }
+                                    });
+                                }
+                            }
+                        } catch(e) {}
+                    }
+                } catch(e) {}
+                return found;
+            })()
+        ]);
+
+        if (Array.isArray(multiRes?.streams)) streams.push(...multiRes.streams);
+        if (Array.isArray(vegaDirect)) streams.push(...vegaDirect);
 
         return { streams };
     } catch(err) {
