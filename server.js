@@ -2563,10 +2563,160 @@ const PIPED_INSTANCES = [
 let cachedYogTubeTrending = { data: null, timestamp: 0 };
 const cachedYogTubeSearch = new Map();
 
+const cachedYogTubeAudio = new Map();
+
+function postJsonRaw(targetUrl, payloadObj, headers = {}, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+        const u = new URL(targetUrl);
+        const body = JSON.stringify(payloadObj);
+        const req = https.request({
+            hostname: u.hostname,
+            port: u.port || 443,
+            path: u.pathname + u.search,
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(body),
+                ...headers
+            },
+            timeout: timeoutMs
+        }, (res) => {
+            let chunks = '';
+            res.setEncoding('utf8');
+            res.on('data', c => chunks += c);
+            res.on('end', () => {
+                try { resolve(JSON.parse(chunks)); }
+                catch (e) { reject(new Error('Invalid JSON from ' + u.hostname)); }
+            });
+        });
+        req.on('error', reject);
+        req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+        req.write(body);
+        req.end();
+    });
+}
+
+async function getInnerTubeSearch(query) {
+    try {
+        const data = await postJsonRaw('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+            context: {
+                client: {
+                    clientName: 'WEB',
+                    clientVersion: '2.20250101.00.00',
+                    hl: 'en',
+                    gl: 'IN'
+                }
+            },
+            query: query || 'latest bollywood hindi songs 2026'
+        }, { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36' }, 9000);
+
+        const items = [];
+        const seen = new Set();
+        const walk = (node) => {
+            if (!node || typeof node !== 'object' || items.length >= 30) return;
+            if (node.videoRenderer && node.videoRenderer.videoId) {
+                const vr = node.videoRenderer;
+                const vid = vr.videoId;
+                if (!seen.has(vid)) {
+                    seen.add(vid);
+                    const title = vr.title?.runs?.map(r => r.text).join('') || vr.title?.simpleText || 'YouTube Track';
+                    const uploader = vr.ownerText?.runs?.[0]?.text || vr.longBylineText?.runs?.[0]?.text || 'YouTube';
+                    const duration = vr.lengthText?.simpleText || 'HD';
+                    const views = vr.shortViewCountText?.simpleText || '';
+                    const thumb = (vr.thumbnail?.thumbnails || []).slice(-1)[0]?.url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+                    items.push({ id: vid, title, uploader, uploaderAvatar: '', thumbnail: thumb, duration, views });
+                }
+                return;
+            }
+            if (Array.isArray(node)) {
+                for (const el of node) walk(el);
+            } else {
+                for (const k of Object.keys(node)) walk(node[k]);
+            }
+        };
+        walk(data);
+        return items;
+    } catch (e) {
+        return [];
+    }
+}
+
+async function getYogTubeDirectAudio(videoId) {
+    const vid = String(videoId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 15);
+    if (!vid || vid.length < 8) return null;
+    const cached = cachedYogTubeAudio.get(vid);
+    if (cached && (Date.now() - cached.ts < 1200000)) { // 20 mins TTL
+        return cached.data;
+    }
+
+    const clients = [
+        {
+            ctx: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en', gl: 'IN' },
+            ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+        },
+        {
+            ctx: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, hl: 'en', gl: 'IN' },
+            ua: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip'
+        }
+    ];
+
+    for (const c of clients) {
+        try {
+            const data = await postJsonRaw('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+                context: { client: c.ctx },
+                videoId: vid,
+                contentCheckOk: true,
+                racyCheckOk: true
+            }, { 'User-Agent': c.ua }, 9000);
+
+            if (data?.playabilityStatus?.status !== 'OK') continue;
+            const formats = Array.isArray(data?.streamingData?.adaptiveFormats) ? data.streamingData.adaptiveFormats : [];
+            // Prefer AAC audio/mp4 (universally supported by iPhone Safari, Android Chrome, Desktop)
+            const mp4Audio = formats
+                .filter(f => f && f.url && /audio\/mp4/i.test(f.mimeType || ''))
+                .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+            const anyAudio = mp4Audio.length > 0
+                ? mp4Audio
+                : formats.filter(f => f && f.url && /audio\//i.test(f.mimeType || '')).sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+
+            if (anyAudio.length > 0) {
+                const best = anyAudio[0];
+                const vd = data.videoDetails || {};
+                const result = {
+                    videoId: vid,
+                    title: vd.title || 'YouTube Audio',
+                    author: vd.author || 'YogTube Music',
+                    duration: Number(vd.lengthSeconds) || 0,
+                    thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                    url: best.url,
+                    mimeType: (best.mimeType || 'audio/mp4').split(';')[0].trim(),
+                    contentLength: best.contentLength || null,
+                    ua: c.ua
+                };
+                if (cachedYogTubeAudio.size > 150) {
+                    const firstKey = cachedYogTubeAudio.keys().next().value;
+                    if (firstKey) cachedYogTubeAudio.delete(firstKey);
+                }
+                cachedYogTubeAudio.set(vid, { ts: Date.now(), data: result });
+                return result;
+            }
+        } catch (e) {}
+    }
+    return null;
+}
+
 async function getPipedTrending() {
     const now = Date.now();
     if (cachedYogTubeTrending.data && (now - cachedYogTubeTrending.timestamp < 300000)) { // 5 mins
         return cachedYogTubeTrending.data;
+    }
+
+    // Fast native YouTube InnerTube first (Piped public instances frequently time out)
+    const ytItems = await getInnerTubeSearch('trending bollywood songs india 2026');
+    if (ytItems.length > 0) {
+        cachedYogTubeTrending.data = ytItems;
+        cachedYogTubeTrending.timestamp = now;
+        return ytItems;
     }
 
     for (const base of PIPED_INSTANCES) {
@@ -2603,6 +2753,13 @@ async function getPipedSearch(query) {
     const cached = cachedYogTubeSearch.get(cacheKey);
     if (cached && (Date.now() - cached.timestamp < 600000)) { // 10 mins
         return cached.items;
+    }
+
+    // Fast native YouTube InnerTube search first (zero Piped timeout)
+    const ytItems = await getInnerTubeSearch(q);
+    if (ytItems.length > 0) {
+        cachedYogTubeSearch.set(cacheKey, { timestamp: Date.now(), items: ytItems });
+        return ytItems;
     }
 
     for (const base of PIPED_INSTANCES) {
@@ -4468,6 +4625,96 @@ const server = http.createServer(async (req, res) => {
         } catch (e) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ items: [] }));
+        }
+        return;
+    }
+
+    // 🎵 YogTube Background Music Mode: Direct AAC Audio Metadata & Range-Enabled Stream Proxy
+    if (pathname === '/api/yogtube/audio') {
+        try {
+            const vid = parsedUrl.query.id || '';
+            const info = await getYogTubeDirectAudio(vid);
+            if (!info) {
+                res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ ok: false, error: 'Direct audio stream unavailable for this video' }));
+                return;
+            }
+            const proto = (req.headers['x-forwarded-proto'] || (req.socket?.encrypted ? 'https' : 'http')).split(',')[0].trim();
+            const hostHdr = req.headers.host || 'yogesh-streamer-bridge.onrender.com';
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({
+                ok: true,
+                videoId: info.videoId,
+                title: info.title,
+                author: info.author,
+                duration: info.duration,
+                thumbnail: info.thumbnail,
+                mimeType: info.mimeType,
+                streamUrl: `${proto}://${hostHdr}/api/yogtube/audio-stream?id=${encodeURIComponent(info.videoId)}`
+            }));
+        } catch (e) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: e.message }));
+        }
+        return;
+    }
+
+    if (pathname === '/api/yogtube/audio-stream') {
+        try {
+            const vid = parsedUrl.query.id || '';
+            const info = await getYogTubeDirectAudio(vid);
+            if (!info || !info.url) {
+                res.writeHead(404, { 'Content-Type': 'text/plain' });
+                res.end('Audio stream not found');
+                return;
+            }
+            const streamUpstream = (targetUrl, depth = 0) => {
+                if (depth > 3) {
+                    if (!res.headersSent) res.writeHead(502);
+                    res.end();
+                    return;
+                }
+                const u = new URL(targetUrl);
+                const clientMod = u.protocol === 'https:' ? https : http;
+                const upHeaders = {
+                    'User-Agent': info.ua || 'Mozilla/5.0',
+                    'Accept': '*/*'
+                };
+                if (req.headers.range) upHeaders['Range'] = req.headers.range;
+                const upReq = clientMod.request({
+                    hostname: u.hostname,
+                    port: u.port || (u.protocol === 'https:' ? 443 : 80),
+                    path: u.pathname + u.search,
+                    method: 'GET',
+                    headers: upHeaders,
+                    timeout: 15000
+                }, (upRes) => {
+                    if ([301, 302, 303, 307, 308].includes(upRes.statusCode) && upRes.headers.location) {
+                        upRes.resume();
+                        return streamUpstream(upRes.headers.location, depth + 1);
+                    }
+                    const outHeaders = {
+                        'Content-Type': upRes.headers['content-type'] || info.mimeType || 'audio/mp4',
+                        'Accept-Ranges': 'bytes',
+                        'Access-Control-Allow-Origin': '*',
+                        'Cache-Control': 'public, max-age=300'
+                    };
+                    if (upRes.headers['content-length']) outHeaders['Content-Length'] = upRes.headers['content-length'];
+                    if (upRes.headers['content-range']) outHeaders['Content-Range'] = upRes.headers['content-range'];
+                    res.writeHead(upRes.statusCode || 200, outHeaders);
+                    upRes.pipe(res);
+                });
+                upReq.on('error', () => {
+                    if (!res.headersSent) res.writeHead(502);
+                    res.end();
+                });
+                req.on('close', () => upReq.destroy());
+                upReq.end();
+            };
+            streamUpstream(info.url);
+        } catch (e) {
+            if (!res.headersSent) res.writeHead(500);
+            res.end();
         }
         return;
     }
