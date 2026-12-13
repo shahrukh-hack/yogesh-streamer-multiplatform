@@ -602,7 +602,7 @@ async function getLiveCricketEventChannels() {
     ];
 
     const fetched = await Promise.all(sources.map(async (src) => {
-        const text = await fetchTextSimple(src.url, 8000).catch(() => '');
+        const text = await fetchTextSimple(src.url, 4000).catch(() => '');
         return { src, text };
     }));
 
@@ -673,12 +673,216 @@ async function getLiveCricketEventChannels() {
     return events;
 }
 
+// ============================================================================
+// 🏏 NATIVE CRICIFY LIVE SPORTS ENGINE (Firebase Remote Config + AES-128-CBC)
+// Auto-rotates API domain every 6h; live cricket & sports events cached 3 mins
+// ============================================================================
+const CRICIFY_FRC_URL = 'https://firebaseremoteconfig.googleapis.com/v1/projects/963020218535/namespaces/firebase:fetch?key=AIzaSyAh9jkEU0E_UYxH0m_BKAt-uUSTiTPqhb8';
+const CRICIFY_FRC_APP_ID = '1:963020218535:android:47ec53252c64fb3c9c7b82';
+const CRICIFY_SECRETS = [
+    '3368487a78594167534749382f68616d:557143766b766a656345497a38343256',
+    '4d7165594743543441594b6f484b7254:6f484b725451755078387a6c386f4a2b'
+];
+
+let cachedCricifyBaseUrl = 'https://cfyksbdkh144.top';
+let lastCricifyBaseUrlFetch = 0;
+let cachedCricifyEvents = null;
+let lastCricifyEventsFetch = 0;
+const cricifyStreamCache = new Map();
+
+function decryptCricifyPayload(enc) {
+    if (!enc || typeof enc !== 'string') return null;
+    const cleaned = enc.trim();
+    for (const sec of CRICIFY_SECRETS) {
+        const [kHex, ivHex] = sec.split(':');
+        try {
+            const dec = crypto.createDecipheriv('aes-128-cbc', Buffer.from(kHex, 'hex'), Buffer.from(ivHex, 'hex'));
+            return dec.update(cleaned, 'base64', 'utf8') + dec.final('utf8');
+        } catch (e) {}
+    }
+    return null;
+}
+
+async function getCricifyBaseUrl() {
+    const now = Date.now();
+    if (cachedCricifyBaseUrl && (now - lastCricifyBaseUrlFetch < 21600000)) { // 6h cache
+        return cachedCricifyBaseUrl;
+    }
+    try {
+        const resp = await postJsonRaw(CRICIFY_FRC_URL, {
+            appId: CRICIFY_FRC_APP_ID,
+            appInstanceId: crypto.randomBytes(11).toString('hex'),
+            sdkVersion: '22.0.0',
+            countryCode: 'IN',
+            languageCode: 'en-US'
+        }, { 'User-Agent': 'Dalvik/2.1.0 (Linux; U; Android 13)' }, 8000);
+        const entries = resp?.entries || {};
+        const liveUrl = (entries.cric_api1 || entries.cric_api2 || entries.r2_config_urls || '').trim().replace(/\/+$/, '');
+        if (liveUrl.startsWith('https://')) {
+            cachedCricifyBaseUrl = liveUrl;
+            lastCricifyBaseUrlFetch = now;
+        }
+    } catch (e) {}
+    return cachedCricifyBaseUrl;
+}
+
+async function getCricifyLiveEvents() {
+    const now = Date.now();
+    if (cachedCricifyEvents && (now - lastCricifyEventsFetch < 180000)) { // 3 mins cache
+        return cachedCricifyEvents;
+    }
+    try {
+        const base = await getCricifyBaseUrl();
+        const enc = await fetchTextSimple(`${base}/categories/live-events.txt`, 9000);
+        const decrypted = decryptCricifyPayload(enc);
+        if (!decrypted) return cachedCricifyEvents || [];
+        const parsed = JSON.parse(decrypted);
+        const rawList = Array.isArray(parsed) ? parsed : (parsed.events || parsed.data || Object.values(parsed).flat());
+
+        const mapped = [];
+        for (const ev of rawList) {
+            if (!ev || !ev.slug || String(ev.publish) === '0') continue;
+            const info = ev.eventInfo || {};
+            const title = (ev.title || (info.teamA && info.teamB ? `${info.teamA} vs ${info.teamB}` : info.eventName) || '').trim();
+            if (!title) continue;
+            const cat = (info.eventCat || info.eventName || 'Sports').trim();
+            const evType = (info.eventType || '').trim();
+            const isCricket = /cricket|india|sri lanka|australia|england|pakistan|south africa|bangladesh|new zealand|west indies|t20|odi|test|asia cup|ipl|ilt|bbl|psl/i.test(`${title} ${cat} ${evType}`);
+            const isIndia = /\bindia\b/i.test(title);
+            const rawLogo = ev.image || info.eventLogo || info.teamAFlag || '';
+            const poster = rawLogo ? rawLogo.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
+            const formatsCount = Array.isArray(ev.formats) ? ev.formats.length : 0;
+
+            mapped.push({
+                id: `native:cricify:${ev.slug}`,
+                type: 'tv',
+                name: `🔴 LIVE: ${title}`,
+                poster,
+                logo: poster,
+                cat: isCricket ? 'CRICKET' : cat.toUpperCase(),
+                description: `${isCricket ? '🏏' : '🏆'} ${cat}${evType ? ' • ' + evType : ''} • ${formatsCount || 'Multi'} Live HD Servers (Cricify)`,
+                _priority: (isIndia ? 4 : 0) + (isCricket ? 2 : 0) + (formatsCount >= 4 ? 1 : 0)
+            });
+        }
+
+        mapped.sort((a, b) => (b._priority || 0) - (a._priority || 0));
+        const cleanList = mapped.map(({ _priority, ...rest }) => rest);
+        if (cleanList.length > 0) {
+            cachedCricifyEvents = cleanList;
+            lastCricifyEventsFetch = now;
+        }
+        return cleanList.length > 0 ? cleanList : (cachedCricifyEvents || []);
+    } catch (e) {
+        console.error('Cricify live events error:', e.message);
+        return cachedCricifyEvents || [];
+    }
+}
+
+async function getCricifyEventStreams(slug, host = '') {
+    const cleanSlug = String(slug || '').replace(/^native:cricify:/, '').replace(/\.json$/i, '').trim();
+    if (!cleanSlug) return { streams: [] };
+
+    const cached = cricifyStreamCache.get(cleanSlug);
+    if (cached && (Date.now() - cached.ts < 120000)) { // 2 mins cache
+        return { streams: cached.streams };
+    }
+
+    try {
+        const base = await getCricifyBaseUrl();
+        const enc = await fetchTextSimple(`${base}/channels/${encodeURIComponent(cleanSlug)}.txt`, 9000);
+        const decrypted = decryptCricifyPayload(enc);
+        if (!decrypted) return { streams: [] };
+        const parsed = JSON.parse(decrypted);
+        const rawStreams = Array.isArray(parsed?.streamUrls) ? parsed.streamUrls : (Array.isArray(parsed) ? parsed : []);
+
+        const streams = [];
+        for (const item of rawStreams) {
+            const rawLink = String(item?.link || item?.webLink || '').trim();
+            if (!rawLink.startsWith('http')) continue;
+
+            const pipeIdx = rawLink.indexOf('|');
+            const cleanUrl = (pipeIdx !== -1 ? rawLink.slice(0, pipeIdx) : rawLink).replace(/\?$/, '').trim();
+            const paramStr = pipeIdx !== -1 ? rawLink.slice(pipeIdx + 1) : '';
+
+            let clearkey = '';
+            if (item.api && /^[0-9a-f]{32}:[0-9a-f]{32}$/i.test(String(item.api).trim())) {
+                clearkey = String(item.api).trim();
+            } else {
+                const licM = paramStr.match(/drmLicense=([0-9a-f]{32}:[0-9a-f]{32})/i);
+                if (licM) clearkey = licM[1];
+            }
+
+            const hasCookie = /cookie=/i.test(paramStr);
+            const refM = paramStr.match(/referer=([^&]+)/i);
+            const uaM = paramStr.match(/user-agent=([^&]+)/i);
+            const ref = refM ? decodeURIComponent(refM[1]).trim() : '';
+            const ua = uaM ? decodeURIComponent(uaM[1]).trim() : '';
+
+            const isMpd = cleanUrl.toLowerCase().includes('.mpd');
+            const isM3u8 = cleanUrl.toLowerCase().includes('.m3u8');
+            const isDirectCorsDash = isMpd && Boolean(clearkey) && !hasCookie && (
+                cleanUrl.includes('aiv-cdn.net') ||
+                cleanUrl.includes('pv-cdn.net') ||
+                cleanUrl.includes('dishhome.com.np') ||
+                !ref
+            );
+
+            let finalUrl = cleanUrl;
+            if (isM3u8 && (ref || ua) && host) {
+                finalUrl = wrapLiveChannelUrl(cleanUrl, host, ref, ua, true);
+            }
+
+            const label = String(item.title || 'Live HD').trim();
+            streams.push({
+                name: isDirectCorsDash
+                    ? `⚡ [In-App 1080p] ${label}`
+                    : (isM3u8 ? `⚡ [In-App HLS] ${label}` : `📺 [Shaka / VLC] ${label}`),
+                title: `${label}${clearkey ? ' • ClearKey 1080p' : ' • Live HLS'}`,
+                url: finalUrl,
+                mpdUrl: isMpd ? cleanUrl : undefined,
+                clearkey: clearkey || undefined,
+                isWebPlayable: isDirectCorsDash || (isM3u8 && !hasCookie),
+                behaviorHints: { notWebReady: hasCookie },
+                _rank: isDirectCorsDash ? 1 : (isM3u8 && !hasCookie ? 2 : 3)
+            });
+        }
+
+        streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));
+        const cleanStreams = streams.map(({ _rank, ...rest }) => rest);
+        if (cleanStreams.length > 0) {
+            if (cricifyStreamCache.size > 100) {
+                const firstK = cricifyStreamCache.keys().next().value;
+                if (firstK) cricifyStreamCache.delete(firstK);
+            }
+            cricifyStreamCache.set(cleanSlug, { ts: Date.now(), streams: cleanStreams });
+        }
+        return { streams: cleanStreams };
+    } catch (e) {
+        console.error(`Cricify stream error (${cleanSlug}):`, e.message);
+        return { streams: [] };
+    }
+}
+
 async function getNativeSportsCatalog(host = '') {
     const results = [];
     const seen = new Set();
     try {
+        const withTimeout = (p, ms, fb) => Promise.race([p.catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
+        // Run all 3 sports engines IN PARALLEL so the Sports tab loads in < 3.5s even on cold start!
+        const [cricifyEvents, liveEvents, spChannels] = await Promise.all([
+            withTimeout(getCricifyLiveEvents(), 4500, cachedCricifyEvents || []),
+            withTimeout(getLiveCricketEventChannels(), 4000, cachedLiveCricketEvents || []),
+            withTimeout(getNativeIptvSportsChannels(), 4500, cachedIptvSports || [])
+        ]);
+
+        // 0. Native Cricify Live Sports Events (India vs Sri Lanka, ICC, IPL, ILT20, WWE, UFC — Auto-Updated!)
+        for (const ev of cricifyEvents) {
+            if (seen.has(ev.id)) continue;
+            seen.add(ev.id);
+            results.push(ev);
+        }
+
         // 1. Auto-Updating Live Match Events (SonyLIV & ICC.tv — Cricket, Football, Golf)
-        const liveEvents = await getLiveCricketEventChannels().catch(() => []);
         for (const ev of liveEvents) {
             if (seen.has(ev.id)) continue;
             seen.add(ev.id);
@@ -717,7 +921,6 @@ async function getNativeSportsCatalog(host = '') {
         }
 
         // 3. Verified Global Sports Channels (iptv-org)
-        const spChannels = await getNativeIptvSportsChannels();
         if (Array.isArray(spChannels)) {
             for (const ch of spChannels) {
                 if (seen.has(ch.id)) continue;
@@ -5064,6 +5267,14 @@ const server = http.createServer(async (req, res) => {
 
         if (rawId.startsWith('native:tv:')) {
             const result = getNativeLiveTVStream(rawId);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // 🏏 Native Cricify Live Sports Stream Resolver (ClearKey DASH + Live HLS)
+        if (rawId.startsWith('native:cricify:')) {
+            const result = await getCricifyEventStreams(rawId, host);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
             return;
