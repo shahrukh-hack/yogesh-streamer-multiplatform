@@ -433,7 +433,10 @@ async function getNativeIptvSportsChannels() {
 async function getNativeIptvStream(channelId, host = '') {
     let ch = nativeIptvStreamMap.get(channelId);
     if (!ch) {
-        await Promise.all([getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
+        await Promise.all([getLiveCricketEventChannels().catch(() => []), getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
+        if (!nativeIptvStreamMap.get(channelId) && channelId.startsWith('native:iptv:top_')) {
+            await getNativeSportsCatalog(host).catch(() => []);
+        }
         ch = nativeIptvStreamMap.get(channelId);
     }
     if (!ch || !ch.url) return { streams: [] };
@@ -581,17 +584,151 @@ async function getLiveDomains() {
     return cachedDomains;
 }
 
+const SONYLIV_LIVE_EVENTS_M3U = 'https://raw.githubusercontent.com/doctor-8trange/zyphora/main/data/sony.m3u';
+const ICCTV_LIVE_EVENTS_M3U = 'https://raw.githubusercontent.com/doctor-8trange/nexphi0/main/data/icc.m3u';
+let cachedLiveCricketEvents = null;
+let lastLiveCricketEventsFetch = 0;
+
+async function getLiveCricketEventChannels() {
+    const now = Date.now();
+    if (cachedLiveCricketEvents && (now - lastLiveCricketEventsFetch < 300000)) { // 5 mins TTL
+        return cachedLiveCricketEvents;
+    }
+    const events = [];
+    const seenUrls = new Set();
+    const sources = [
+        { prefix: 'sonyliv_ev', label: 'SonyLIV Live', url: SONYLIV_LIVE_EVENTS_M3U, defaultReferer: 'https://www.sonyliv.com/' },
+        { prefix: 'icctv_ev', label: 'ICC.tv Live', url: ICCTV_LIVE_EVENTS_M3U, defaultReferer: 'https://www.icc-cricket.com/' }
+    ];
+
+    const fetched = await Promise.all(sources.map(async (src) => {
+        const text = await fetchTextSimple(src.url, 8000).catch(() => '');
+        return { src, text };
+    }));
+
+    const parsedCandidates = [];
+    for (const { src, text } of fetched) {
+        if (!text || !text.includes('#EXTINF')) continue;
+        const lines = text.split(/\r?\n/);
+        let cur = null;
+        let idx = 0;
+        for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line) continue;
+            if (line.startsWith('#EXTINF')) {
+                const logoM = line.match(/tvg-logo="([^"]+)"/i);
+                const groupM = line.match(/group-title="([^"]+)"/i);
+                const commaIdx = line.lastIndexOf(',');
+                const title = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : `${src.label} Match`;
+                cur = {
+                    name: title,
+                    logo: logoM ? logoM[1] : BRAND_LOGO,
+                    cat: groupM ? groupM[1].toUpperCase() : 'CRICKET',
+                    referer: src.defaultReferer,
+                    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36'
+                };
+            } else if (line.startsWith('http') && cur) {
+                const pipeIdx = line.indexOf('|');
+                const cleanUrl = pipeIdx !== -1 ? line.slice(0, pipeIdx).trim() : line;
+                if (pipeIdx !== -1) {
+                    const paramStr = line.slice(pipeIdx + 1);
+                    const refM = paramStr.match(/Referer=([^&]+)/i);
+                    const uaM = paramStr.match(/User-Agent=([^&]+)/i);
+                    if (refM) cur.referer = decodeURIComponent(refM[1]).trim();
+                    if (uaM) cur.ua = decodeURIComponent(uaM[1]).trim();
+                }
+                if (cleanUrl && !seenUrls.has(cleanUrl) && cleanUrl.toLowerCase().includes('.m3u8')) {
+                    seenUrls.add(cleanUrl);
+                    idx++;
+                    parsedCandidates.push({
+                        id: `native:iptv:${src.prefix}_${idx}`,
+                        type: 'tv',
+                        name: cur.name,
+                        poster: cur.logo || BRAND_LOGO,
+                        logo: cur.logo || BRAND_LOGO,
+                        cat: cur.cat,
+                        url: cleanUrl,
+                        referer: cur.referer,
+                        ua: cur.ua,
+                        sourceLabel: src.label,
+                        needsProxy: true
+                    });
+                }
+                cur = null;
+            }
+        }
+    }
+
+    const verified = await Promise.all(parsedCandidates.slice(0, 20).map(async (ev) => {
+        const probe = await probeHlsStream(ev.url, 4000).catch(() => ({ ok: false }));
+        if (!probe.ok) return null;
+        ev.needsProxy = Boolean(ev.referer) || !probe.cors;
+        nativeIptvStreamMap.set(ev.id, ev);
+        return ev;
+    }));
+
+    events.push(...verified.filter(Boolean));
+    cachedLiveCricketEvents = events;
+    lastLiveCricketEventsFetch = now;
+    return events;
+}
+
 async function getNativeSportsCatalog(host = '') {
     const results = [];
+    const seen = new Set();
     try {
+        // 1. Auto-Updating Live Match Events (SonyLIV & ICC.tv — Cricket, Football, Golf)
+        const liveEvents = await getLiveCricketEventChannels().catch(() => []);
+        for (const ev of liveEvents) {
+            if (seen.has(ev.id)) continue;
+            seen.add(ev.id);
+            results.push({
+                ...ev,
+                url: wrapLiveChannelUrl(ev.url, host, ev.referer, ev.ua, ev.needsProxy),
+                name: `🔴 LIVE: ${ev.name}`,
+                description: `🏏 ${ev.sourceLabel || 'Live Match'} • Verified 1080p HLS`
+            });
+        }
+
+        // 2. Verified 24/7 Cricket & International Sports Broadcasters (Willow, A Sports, PTV Sports, DD Sports)
+        const topCricketBroadcasters = NATIVE_LIVE_CHANNELS.filter(c => c.cat === 'SPORTS');
+        for (const ch of topCricketBroadcasters) {
+            const spId = `native:iptv:top_${ch.id.replace('native:tv:', '')}`;
+            const entry = {
+                id: spId,
+                type: 'tv',
+                name: ch.name,
+                poster: ch.logo || BRAND_LOGO,
+                logo: ch.logo || BRAND_LOGO,
+                cat: 'CRICKET',
+                url: ch.url,
+                needsProxy: false
+            };
+            nativeIptvStreamMap.set(spId, entry);
+            if (!seen.has(spId)) {
+                seen.add(spId);
+                results.push({
+                    ...entry,
+                    url: wrapLiveChannelUrl(entry.url, host, '', '', false),
+                    name: `🔴 LIVE: ${ch.name}`,
+                    description: `🏏 24/7 Live Cricket Broadcaster • ${ch.quality || '1080p HD'}`
+                });
+            }
+        }
+
+        // 3. Verified Global Sports Channels (iptv-org)
         const spChannels = await getNativeIptvSportsChannels();
         if (Array.isArray(spChannels)) {
-            results.push(...spChannels.map(ch => ({
-                ...ch,
-                url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, ch.needsProxy),
-                name: `🔴 LIVE: ${ch.name}`,
-                description: `🏆 Verified Live Sports HLS • ${ch.name}`
-            })));
+            for (const ch of spChannels) {
+                if (seen.has(ch.id)) continue;
+                seen.add(ch.id);
+                results.push({
+                    ...ch,
+                    url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, ch.needsProxy),
+                    name: `🔴 LIVE: ${ch.name}`,
+                    description: `🏆 Verified Live Sports HLS • ${ch.name}`
+                });
+            }
         }
     } catch (e) {
         console.error('Error fetching native verified sports catalog:', e.message);
