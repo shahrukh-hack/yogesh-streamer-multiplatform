@@ -802,6 +802,7 @@ async function getCricifyEventStreams(slug, host = '') {
 
             const pipeIdx = rawLink.indexOf('|');
             const cleanUrl = (pipeIdx !== -1 ? rawLink.slice(0, pipeIdx) : rawLink).replace(/\?$/, '').trim();
+            if (cleanUrl.includes('tencent-cdn.tapmad.com')) continue; // 403 geo-blocked on cloud/mobile
             const paramStr = pipeIdx !== -1 ? rawLink.slice(pipeIdx + 1) : '';
 
             let clearkey = '';
@@ -845,6 +846,28 @@ async function getCricifyEventStreams(slug, host = '') {
                 behaviorHints: { notWebReady: hasCookie },
                 _rank: isDirectCorsDash ? 1 : (isM3u8 && !hasCookie ? 2 : 3)
             });
+        }
+
+        // Attach verified iPhone / Mobile-native HLS (.m3u8) cricket mirrors so iOS Safari (no DASH/MSE) plays immediately!
+        const isCricketEvent = /india|sri-lanka|pakistan|australia|england|south-africa|bangladesh|new-zealand|west-indies|cricket|asia-cup|t20|ipl|ilt|bbl|psl|odi|test/i.test(cleanSlug);
+        if (isCricketEvent) {
+            const hlsCricketMirrors = [
+                { name: '📱 [iPhone & Mobile HLS] Willow Cricket HD', title: 'Willow Cricket HD • Native HLS (iPhone / Android / TV)', url: 'https://baila-lentoo.pages.dev/all-sp/809386.m3u8' },
+                { name: '📱 [iPhone & Mobile HLS] DD Sports 1 HD', title: 'DD Sports 1 HD • Native HLS (iPhone / Android / TV)', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8' },
+                { name: '📱 [iPhone & Mobile HLS] DD Sports HD (Mirror 2)', title: 'DD Sports HD • Native HLS Backup', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' },
+                { name: '📱 [iPhone & Mobile HLS] A Sports HD', title: 'A Sports HD • Live Cricket Native HLS', url: 'https://playztv-apps.pages.dev/a-sports/index.m3u8' },
+                { name: '📱 [iPhone & Mobile HLS] PTV Sports HD', title: 'PTV Sports HD • Live Cricket Native HLS', url: 'https://playztv-apps.pages.dev/ptv-sports/index.m3u8' }
+            ];
+            for (const m of hlsCricketMirrors) {
+                streams.push({
+                    name: m.name,
+                    title: m.title,
+                    url: m.url,
+                    isWebPlayable: true,
+                    behaviorHints: { notWebReady: false },
+                    _rank: 2
+                });
+            }
         }
 
         streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));

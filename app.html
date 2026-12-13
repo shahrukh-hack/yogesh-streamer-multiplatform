@@ -5670,10 +5670,30 @@
         window.episodeStreamCache = window.episodeStreamCache || {};
         let activeSeriesModalState = null;
 
+        function isIosBrowserWithoutDash() {
+            const ua = navigator.userAgent || '';
+            const isIOS = /iPhone|iPod|iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (!isIOS) return false;
+            return typeof MediaSource === 'undefined' || !(typeof shaka !== 'undefined' && shaka.Player && shaka.Player.isBrowserSupported());
+        }
+
         function classifyStreamMeta(s) {
             const u = ((s && s.url) || '').toLowerCase();
             const n = ((s && s.name) || '').toLowerCase();
             const t = ((s && s.title) || '').toLowerCase();
+            const isMpdDash = u.includes('.mpd') || Boolean(s && s.mpdUrl);
+            const iosNoDash = isIosBrowserWithoutDash();
+
+            // iPhone / iOS Safari cannot decode DASH (.mpd) via MSE — prioritize native .m3u8 HLS first!
+            if (iosNoDash && isMpdDash && !u.includes('.m3u8')) {
+                return {
+                    tier: 3,
+                    isWeb: false,
+                    badgeHtml: '<span class="badge-format-cloud"><i class="fas fa-desktop"></i> Android / PC Only (Use HLS on iPhone)</span>',
+                    playBtnTitle: 'DASH stream (Use iPhone HLS server above)'
+                };
+            }
+
             const isCastle = n.includes('castle') || t.includes('castle') || u.includes('hscow.com') || u.includes('hlowb.com');
             const isAniKoto = u.includes('/api/anime/stream') || n.includes('anikoto');
             const isVerifiedChannel = u.includes('pages.dev') || u.includes('smartplaytv') || u.includes('intoday.in') || u.includes('vidgyor') || u.includes('wurl.tv');
@@ -5682,7 +5702,9 @@
                 return {
                     tier: 1,
                     isWeb: true,
-                    badgeHtml: '<span class="badge-format-web"><i class="fas fa-circle-check"></i> In-App Player (Instant Browser Play)</span>',
+                    badgeHtml: (iosNoDash && u.includes('.m3u8'))
+                        ? '<span class="badge-format-web"><i class="fas fa-mobile-screen"></i> iPhone Native HLS (Instant Play)</span>'
+                        : '<span class="badge-format-web"><i class="fas fa-circle-check"></i> In-App Player (Instant Browser Play)</span>',
                     playBtnTitle: 'Play in In-App Cinema Player'
                 };
             }
@@ -6831,6 +6853,15 @@
                 updateSubtitlesButton();
             }
             const activeClearkey = (activeStream && activeStream.clearkey) ? activeStream.clearkey : null;
+            // 📱 iPhone / iOS Safari auto-failover: if user tapped a DASH (.mpd) stream on iOS where MSE is unavailable, switch to first .m3u8 HLS stream automatically!
+            if (url.includes('.mpd') && isIosBrowserWithoutDash()) {
+                const hlsIdx = (activeStreamList || []).findIndex(s => s && s.url && s.url.toLowerCase().includes('.m3u8'));
+                if (hlsIdx !== -1 && hlsIdx !== activeStreamIndex) {
+                    showToast('Switching to iPhone Native HLS Stream...', 'fa-mobile-screen');
+                    launchCinemaPlayer(activeStreamList[hlsIdx].url, activeStreamTitle, activeStreamList, hlsIdx);
+                    return;
+                }
+            }
             // 🚀 Google Shaka Player Engine with ClearKey DRM Handshake (Only for raw MPD manifests without HLS)
             const mpdMatch = url.match(/[?&]d=([^&]+)/);
             const isHlsMaster = url.includes('.m3u8') || url.includes('/d/master.m3u8');
