@@ -6989,6 +6989,15 @@
             } else {
                 video.src = url;
                 video.addEventListener('loadedmetadata', applyResume, { once: true });
+                video.addEventListener('error', () => {
+                    if (activeStreamList && activeStreamList.length > 1) {
+                        const nextIdx = activeStreamList.findIndex((s, i) => i > activeStreamIndex && (!isIosBrowserWithoutDash() || (s.url && s.url.toLowerCase().includes('.m3u8'))));
+                        if (nextIdx !== -1) {
+                            showToast('Server offline — switching to next working stream...', 'fa-server');
+                            launchCinemaPlayer(activeStreamList[nextIdx].url, activeStreamTitle, activeStreamList, nextIdx);
+                        }
+                    }
+                }, { once: true });
                 video.play().catch(() => {});
                 resetPlayerTrackControls();
             }

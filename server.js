@@ -210,9 +210,7 @@ const NATIVE_LIVE_CHANNELS = [
     { id: 'native:tv:aastha_gujarati', name: 'Aastha Gujarati', cat: 'GUJARATI', url: 'https://aasthaott.akamaized.net/110923/smil:aasthagujrati.smil/playlist.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Aastha.png', quality: '480p' },
 
     { id: 'native:tv:dd_sports', name: 'DD Sports 1 HD (Live Cricket)', cat: 'SPORTS', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/DD_Sports.png', quality: '1080p 60fps' },
-    { id: 'native:tv:willow_cricket', name: 'Willow Cricket HD (Live Matches)', cat: 'SPORTS', url: 'https://baila-lentoo.pages.dev/all-sp/809386.m3u8', logo: 'https://s21.q4cdn.com/819998841/files/doc_news/2024/May/Willow-logo-transparent-cb.png', quality: '1080p 60fps' },
-    { id: 'native:tv:a_sports', name: 'A Sports HD (Live Sports)', cat: 'SPORTS', url: 'https://playztv-apps.pages.dev/a-sports/index.m3u8', logo: 'https://img.media.jio.com/tvpimages/96/65/302113_1749664252703_l_medium.jpg', quality: '1080p HD' },
-    { id: 'native:tv:ptv_sports', name: 'PTV Sports HD (Live Cricket)', cat: 'SPORTS', url: 'https://playztv-apps.pages.dev/ptv-sports/index.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Jio_Sports.png', quality: '720p HD' },
+    { id: 'native:tv:dd_sports_2', name: 'DD Sports HD Mirror 2 (Live Cricket)', cat: 'SPORTS', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/DD_Sports.png', quality: '1080p HD' },
 
     { id: 'native:tv:aaj_tak', name: 'Aaj Tak HD', cat: 'NEWS', url: 'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Aaj_Tak.png', quality: '1080p HD' },
     { id: 'native:tv:news18_india', name: 'News18 India HD', cat: 'NEWS', url: 'https://n18syndication.akamaized.net/bpk-tv/News18_India_NW18_MOB/output01/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/News18_India_NW18.png', quality: '1080p HD' },
@@ -851,12 +849,10 @@ async function getCricifyEventStreams(slug, host = '') {
         // Attach verified iPhone / Mobile-native HLS (.m3u8) cricket mirrors so iOS Safari (no DASH/MSE) plays immediately!
         const isCricketEvent = /india|sri-lanka|pakistan|australia|england|south-africa|bangladesh|new-zealand|west-indies|cricket|asia-cup|t20|ipl|ilt|bbl|psl|odi|test/i.test(cleanSlug);
         if (isCricketEvent) {
+            // Pure-HTTPS verified HLS (.m3u8) feeds (both master & child playlists verified HTTP 200 #EXTINF for iOS AVPlayer!)
             const hlsCricketMirrors = [
-                { name: '📱 [iPhone & Mobile HLS] Willow Cricket HD', title: 'Willow Cricket HD • Native HLS (iPhone / Android / TV)', url: 'https://baila-lentoo.pages.dev/all-sp/809386.m3u8' },
-                { name: '📱 [iPhone & Mobile HLS] DD Sports 1 HD', title: 'DD Sports 1 HD • Native HLS (iPhone / Android / TV)', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8' },
-                { name: '📱 [iPhone & Mobile HLS] DD Sports HD (Mirror 2)', title: 'DD Sports HD • Native HLS Backup', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' },
-                { name: '📱 [iPhone & Mobile HLS] A Sports HD', title: 'A Sports HD • Live Cricket Native HLS', url: 'https://playztv-apps.pages.dev/a-sports/index.m3u8' },
-                { name: '📱 [iPhone & Mobile HLS] PTV Sports HD', title: 'PTV Sports HD • Live Cricket Native HLS', url: 'https://playztv-apps.pages.dev/ptv-sports/index.m3u8' }
+                { name: '📱 [iPhone & Mobile HLS] DD Sports 1 HD', title: 'DD Sports 1 HD • Pure HTTPS Native HLS (iPhone / iPad / TV)', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8' },
+                { name: '📱 [iPhone & Mobile HLS] DD Sports HD (Mirror 2)', title: 'DD Sports HD • Pure HTTPS Native HLS Backup', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' }
             ];
             for (const m of hlsCricketMirrors) {
                 streams.push({
