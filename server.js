@@ -415,10 +415,10 @@ async function getNativeIptvSportsChannels() {
             return pB - pA;
         });
 
-        // Probe top 65 HTTPS .m3u8 channels concurrently so ONLY 100% live working streams appear in browser!
-        const candidates = rawList.slice(0, 65);
+        // Probe top 45 HTTPS .m3u8 channels concurrently with a fast 2.5s timeout so cold loads return live channels immediately
+        const candidates = rawList.slice(0, 45);
         const checked = await Promise.all(candidates.map(async (ch) => {
-            const probe = await probeHlsStream(ch.url, 3800);
+            const probe = await probeHlsStream(ch.url, 2500);
             if (!probe.ok) return null;
             ch.needsProxy = !probe.cors;
             nativeIptvStreamMap.set(ch.id, ch);
@@ -1066,12 +1066,12 @@ async function getNativeSportsCatalog(host = '') {
     const seen = new Set();
     try {
         const withTimeout = (p, ms, fb) => Promise.race([p.catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
-        // Run all 3 sports engines IN PARALLEL so the Sports tab loads in < 3.5s even on cold start!
-        const [cricifyEvents, liveEvents, spChannels] = await Promise.all([
-            withTimeout(getCricifyLiveEvents(), 4500, cachedCricifyEvents || []),
-            withTimeout(getLiveCricketEventChannels(), 4000, cachedLiveCricketEvents || []),
-            withTimeout(getNativeIptvSportsChannels(), 4500, cachedIptvSports || [])
+        // Run sports engines IN PARALLEL with generous cold-start timeouts so Sports tab never drops live events
+        const [cricifyEvents, spChannels] = await Promise.all([
+            withTimeout(getCricifyLiveEvents(), 7500, cachedCricifyEvents || []),
+            withTimeout(getNativeIptvSportsChannels(), 7500, cachedIptvSports || [])
         ]);
+        const liveEvents = [];
 
         // 0. Native Cricify Live Sports Events (India vs Sri Lanka, ICC, IPL, ILT20, WWE, UFC — Auto-Updated!)
         for (const ev of cricifyEvents) {
@@ -6644,6 +6644,12 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`📋 Manifest URL: http://localhost:${PORT}/manifest.json`);
     console.log(`🔌 Active Resolvers: ${UPSTREAM_RESOLVERS.join(', ')}`);
     console.log(`====================================================`);
+
+    // 🏏 Gentle one-shot background warm-up for live sports catalogs (instant first load)
+    setTimeout(() => {
+        getCricifyLiveEvents().catch(() => {});
+        getNativeIptvSportsChannels().catch(() => {});
+    }, 1500).unref();
 
     // 💓 Auto Keep-Alive Heartbeat (prevents Render / cloud platform cold starts)
     if (process.env.KEEP_ALIVE !== 'false') {
