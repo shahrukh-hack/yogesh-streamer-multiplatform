@@ -3416,10 +3416,11 @@
                 <div class="source-select-wrap">
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Catalog:</span>
                     <select id="gujarati-source-select" class="source-select focusable" tabindex="0" onchange="changeGujaratiSource(this.value)">
-                        <option value="ALL">🌟 All Sources (450+ Blockbusters & Web Series)</option>
-                        <option value="MDRIVE">💎 MoviesDrive Cloud Gujarati (93+ 2026/2025 Direct R2 Titles)</option>
-                        <option value="CASTLE">🍿 Castle TV Gujarati</option>
-                        <option value="HDHUB">💎 HDHub4u Gujarati (4K & 1080p)</option>
+                        <option value="ALL">🌟 All Sources</option>
+                        <option value="MDRIVE">💎 MoviesDrive Cloud (Direct R2)</option>
+                        <option value="BFLIX">🔥 BollyFlix (Verified HLS)</option>
+                        <option value="CASTLE">🍿 Castle TV (In-App HLS)</option>
+                        <option value="HDHUB">💎 HDHub4u (4K & 1080p)</option>
                         <option value="ROG">🚀 Rogmovies Gujarati</option>
                     </select>
                 </div>
@@ -7704,6 +7705,33 @@
             });
         }
 
+        function isGujaratiSourceMatch(item, source) {
+            const id = item.id || '';
+            const idLow = id.toLowerCase();
+            const descLow = (item.description || '').toLowerCase();
+            if (source === 'MDRIVE') return idLow.includes('mdrive') || descLow.includes('moviesdrive') || idLow.includes('moviesdrive');
+            if (source === 'BFLIX') return descLow.includes('bollyflix discovery');
+            if (source === 'CASTLE') return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
+            if (source === 'HDHUB') return id.includes('SERIdWI0VT') || id.includes('SERIdWI0VU') || idLow.includes('hdhub');
+            if (source === 'ROG') return id.includes('Um9nbW92aWVz') || idLow.includes('rogmovies') || idLow.includes('rog');
+            return true;
+        }
+        function updateGujaratiSourceCounts() {
+            const sel = document.getElementById('gujarati-source-select');
+            if (!sel) return;
+            const list = allLoadedGujarati || [];
+            const labels = {
+                ALL: `🌟 All Sources (${list.length})`,
+                MDRIVE: `💎 MoviesDrive Cloud (${list.filter(i => isGujaratiSourceMatch(i, 'MDRIVE')).length})`,
+                BFLIX: `🔥 BollyFlix Verified HLS (${list.filter(i => isGujaratiSourceMatch(i, 'BFLIX')).length})`,
+                CASTLE: `🍿 Castle TV HLS (${list.filter(i => isGujaratiSourceMatch(i, 'CASTLE')).length})`,
+                HDHUB: `💎 HDHub4u (${list.filter(i => isGujaratiSourceMatch(i, 'HDHUB')).length})`,
+                ROG: `🚀 Rogmovies (${list.filter(i => isGujaratiSourceMatch(i, 'ROG')).length})`
+            };
+            Array.from(sel.options).forEach(opt => {
+                if (labels[opt.value]) opt.textContent = labels[opt.value];
+            });
+        }
         function loadGujaratiPage(source = 'ALL') {
             const grid = document.getElementById('gujarati-grid');
             if (grid) grid.innerHTML = '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
@@ -7713,6 +7741,7 @@
             sortGujaratiLatest(dynamicGujaratiMovies);
             allLoadedGujarati = [...dynamicGujaratiMovies];
             gujaratiFilterState.source = source || 'ALL';
+            updateGujaratiSourceCounts();
             applyGujaratiFilters();
         }
         function renderGujaratiGrid(items, reset = true) {
@@ -7785,27 +7814,8 @@
                 }));
             } else {
                 list = [...allLoadedGujarati];
-                if (source === 'MDRIVE') {
-                    list = list.filter(item => {
-                        const id = (item.id || '').toLowerCase();
-                        const desc = (item.description || '').toLowerCase();
-                        return id.includes('mdrive') || desc.includes('moviesdrive') || id.includes('moviesdrive');
-                    });
-                } else if (source === 'CASTLE') {
-                    list = list.filter(item => {
-                        const id = item.id || '';
-                        return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
-                    });
-                } else if (source === 'HDHUB') {
-                    list = list.filter(item => {
-                        const id = item.id || '';
-                        return id.includes('SERIdWI0VT') || id.includes('SERIdWI0VU') || id.toLowerCase().includes('hdhub');
-                    });
-                } else if (source === 'ROG') {
-                    list = list.filter(item => {
-                        const id = item.id || '';
-                        return id.includes('Um9nbW92aWVz') || id.toLowerCase().includes('rogmovies') || id.toLowerCase().includes('rog');
-                    });
+                if (source && source !== 'ALL') {
+                    list = list.filter(item => isGujaratiSourceMatch(item, source));
                 }
                 if (category === 'MOVIE') {
                     list = list.filter(item => item.cat === 'MOVIE' || (!item.cat && item.type !== 'series'));
@@ -9023,9 +9033,10 @@
                         }
                     } catch(e) {}
                 }));
-                // Update Gujarati Vault modal count, dedicated tab badge & home rail
+                // Update Gujarati Vault modal count, dedicated tab badge, source dropdown counts & home rail
                 sortGujaratiLatest(dynamicGujaratiMovies);
                 allLoadedGujarati = [...dynamicGujaratiMovies];
+                updateGujaratiSourceCounts();
                 const badge = document.getElementById('gujarati-vault-count-badge');
                 if (badge) badge.innerText = `${dynamicGujaratiMovies.length} Blockbusters & Series`;
                 const tabBadge = document.getElementById('gujarati-count-badge');

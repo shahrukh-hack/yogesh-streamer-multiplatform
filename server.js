@@ -217,8 +217,7 @@ const NATIVE_LIVE_CHANNELS = [
     { id: 'native:tv:gs_tv', name: 'GS TV (Gujarat)', cat: 'GUJARATI', url: 'https://cdnplay.peanutsquare.com/560828843292539228453915.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/GS_TV.png', quality: '576p' },
     { id: 'native:tv:aastha_gujarati', name: 'Aastha Gujarati', cat: 'GUJARATI', url: 'https://aasthaott.akamaized.net/110923/smil:aasthagujrati.smil/playlist.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Aastha.png', quality: '480p' },
 
-    { id: 'native:tv:dd_sports', name: 'DD Sports 1 HD (Live Cricket)', cat: 'SPORTS', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/DD_Sports.png', quality: '1080p 60fps' },
-    { id: 'native:tv:dd_sports_2', name: 'DD Sports HD Mirror 2 (Live Cricket)', cat: 'SPORTS', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/DD_Sports.png', quality: '1080p HD' },
+    { id: 'native:tv:dd_sports_2', name: 'DD Sports HD (Live Sports)', cat: 'SPORTS', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/DD_Sports.png', quality: '1080p HD' },
 
     { id: 'native:tv:aaj_tak', name: 'Aaj Tak HD', cat: 'NEWS', url: 'https://feeds.intoday.in/aajtak/api/aajtakhd/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/Aaj_Tak.png', quality: '1080p HD' },
     { id: 'native:tv:news18_india', name: 'News18 India HD', cat: 'NEWS', url: 'https://n18syndication.akamaized.net/bpk-tv/News18_India_NW18_MOB/output01/master.m3u8', logo: 'https://jiotv.catchup.cdn.jio.com/dare_images/images/News18_India_NW18.png', quality: '1080p HD' },
@@ -439,7 +438,7 @@ async function getNativeIptvSportsChannels() {
 async function getNativeIptvStream(channelId, host = '') {
     let ch = nativeIptvStreamMap.get(channelId);
     if (!ch) {
-        await Promise.all([getLiveCricketEventChannels().catch(() => []), getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
+        await Promise.all([getNativeIptvIndiaChannels(), getNativeIptvSportsChannels()]);
         if (!nativeIptvStreamMap.get(channelId) && channelId.startsWith('native:iptv:top_')) {
             await getNativeSportsCatalog(host).catch(() => []);
         }
@@ -673,95 +672,6 @@ async function getLiveDomains() {
     cachedDomains = merged;
     lastDomainsFetch = now;
     return cachedDomains;
-}
-
-const SONYLIV_LIVE_EVENTS_M3U = 'https://raw.githubusercontent.com/doctor-8trange/zyphora/main/data/sony.m3u';
-const ICCTV_LIVE_EVENTS_M3U = 'https://raw.githubusercontent.com/doctor-8trange/nexphi0/main/data/icc.m3u';
-let cachedLiveCricketEvents = null;
-let lastLiveCricketEventsFetch = 0;
-
-async function getLiveCricketEventChannels() {
-    const now = Date.now();
-    if (cachedLiveCricketEvents && (now - lastLiveCricketEventsFetch < 300000)) { // 5 mins TTL
-        return cachedLiveCricketEvents;
-    }
-    const events = [];
-    const seenUrls = new Set();
-    const sources = [
-        { prefix: 'sonyliv_ev', label: 'SonyLIV Live', url: SONYLIV_LIVE_EVENTS_M3U, defaultReferer: 'https://www.sonyliv.com/' },
-        { prefix: 'icctv_ev', label: 'ICC.tv Live', url: ICCTV_LIVE_EVENTS_M3U, defaultReferer: 'https://www.icc-cricket.com/' }
-    ];
-
-    const fetched = await Promise.all(sources.map(async (src) => {
-        const text = await fetchTextSimple(src.url, 4000).catch(() => '');
-        return { src, text };
-    }));
-
-    const parsedCandidates = [];
-    for (const { src, text } of fetched) {
-        if (!text || !text.includes('#EXTINF')) continue;
-        const lines = text.split(/\r?\n/);
-        let cur = null;
-        let idx = 0;
-        for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line) continue;
-            if (line.startsWith('#EXTINF')) {
-                const logoM = line.match(/tvg-logo="([^"]+)"/i);
-                const groupM = line.match(/group-title="([^"]+)"/i);
-                const commaIdx = line.lastIndexOf(',');
-                const title = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : `${src.label} Match`;
-                cur = {
-                    name: title,
-                    logo: logoM ? logoM[1] : BRAND_LOGO,
-                    cat: groupM ? groupM[1].toUpperCase() : 'CRICKET',
-                    referer: src.defaultReferer,
-                    ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36'
-                };
-            } else if (line.startsWith('http') && cur) {
-                const pipeIdx = line.indexOf('|');
-                const cleanUrl = pipeIdx !== -1 ? line.slice(0, pipeIdx).trim() : line;
-                if (pipeIdx !== -1) {
-                    const paramStr = line.slice(pipeIdx + 1);
-                    const refM = paramStr.match(/Referer=([^&]+)/i);
-                    const uaM = paramStr.match(/User-Agent=([^&]+)/i);
-                    if (refM) cur.referer = decodeURIComponent(refM[1]).trim();
-                    if (uaM) cur.ua = decodeURIComponent(uaM[1]).trim();
-                }
-                if (cleanUrl && !seenUrls.has(cleanUrl) && cleanUrl.toLowerCase().includes('.m3u8')) {
-                    seenUrls.add(cleanUrl);
-                    idx++;
-                    parsedCandidates.push({
-                        id: `native:iptv:${src.prefix}_${idx}`,
-                        type: 'tv',
-                        name: cur.name,
-                        poster: cur.logo || BRAND_LOGO,
-                        logo: cur.logo || BRAND_LOGO,
-                        cat: cur.cat,
-                        url: cleanUrl,
-                        referer: cur.referer,
-                        ua: cur.ua,
-                        sourceLabel: src.label,
-                        needsProxy: true
-                    });
-                }
-                cur = null;
-            }
-        }
-    }
-
-    const verified = await Promise.all(parsedCandidates.slice(0, 20).map(async (ev) => {
-        const probe = await probeHlsStream(ev.url, 4000).catch(() => ({ ok: false }));
-        if (!probe.ok) return null;
-        ev.needsProxy = Boolean(ev.referer) || !probe.cors;
-        nativeIptvStreamMap.set(ev.id, ev);
-        return ev;
-    }));
-
-    events.push(...verified.filter(Boolean));
-    cachedLiveCricketEvents = events;
-    lastLiveCricketEventsFetch = now;
-    return events;
 }
 
 // ============================================================================
@@ -1030,8 +940,7 @@ async function getCricifyEventStreams(slug, host = '') {
         if (isCricketEvent) {
             // Pure-HTTPS verified HLS (.m3u8) feeds (both master & child playlists verified HTTP 200 #EXTINF for iOS AVPlayer!)
             const hlsCricketMirrors = [
-                { name: '📱 [iPhone & Mobile HLS] DD Sports 1 HD', title: 'DD Sports 1 HD • Pure HTTPS Native HLS (iPhone / iPad / TV)', url: 'https://mumbai-edge.smartplaytv.in/DDSportsHD/index.m3u8' },
-                { name: '📱 [iPhone & Mobile HLS] DD Sports HD (Mirror 2)', title: 'DD Sports HD • Pure HTTPS Native HLS Backup', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' }
+                { name: '📱 [iPhone & Mobile HLS] DD Sports HD', title: 'DD Sports HD • Pure HTTPS Native HLS (iPhone / iPad / TV)', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' }
             ];
             for (const m of hlsCricketMirrors) {
                 streams.push({
