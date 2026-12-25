@@ -5682,15 +5682,24 @@
             const n = ((s && s.name) || '').toLowerCase();
             const t = ((s && s.title) || '').toLowerCase();
             const isMpdDash = u.includes('.mpd') || Boolean(s && s.mpdUrl);
+            const hasRelayableClearkey = Boolean(s && s.clearkey) && !(s && s.behaviorHints && s.behaviorHints.notWebReady);
             const iosNoDash = isIosBrowserWithoutDash();
 
-            // iPhone / iOS Safari cannot decode DASH (.mpd) via MSE — prioritize native .m3u8 HLS first!
+            // iPhone / iOS Safari: ClearKey DASH streams without cookie-locks are auto-relayed to native Apple HLS (.m3u8)!
             if (iosNoDash && isMpdDash && !u.includes('.m3u8')) {
+                if (hasRelayableClearkey) {
+                    return {
+                        tier: 1,
+                        isWeb: true,
+                        badgeHtml: '<span class="badge-format-web"><i class="fas fa-mobile-screen"></i> iPhone Live HLS Relay (Instant Play)</span>',
+                        playBtnTitle: 'Play Live Match in iPhone Safari'
+                    };
+                }
                 return {
                     tier: 3,
                     isWeb: false,
-                    badgeHtml: '<span class="badge-format-cloud"><i class="fas fa-desktop"></i> Android / PC Only (Use HLS on iPhone)</span>',
-                    playBtnTitle: 'DASH stream (Use iPhone HLS server above)'
+                    badgeHtml: '<span class="badge-format-cloud"><i class="fas fa-desktop"></i> Cookie-Locked DASH (Use Top Servers)</span>',
+                    playBtnTitle: 'Cookie-locked DASH stream'
                 };
             }
 
@@ -6853,13 +6862,21 @@
                 updateSubtitlesButton();
             }
             const activeClearkey = (activeStream && activeStream.clearkey) ? activeStream.clearkey : null;
-            // 📱 iPhone / iOS Safari auto-failover: if user tapped a DASH (.mpd) stream on iOS where MSE is unavailable, switch to first .m3u8 HLS stream automatically!
-            if (url.includes('.mpd') && isIosBrowserWithoutDash()) {
-                const hlsIdx = (activeStreamList || []).findIndex(s => s && s.url && s.url.toLowerCase().includes('.m3u8'));
-                if (hlsIdx !== -1 && hlsIdx !== activeStreamIndex) {
-                    showToast('Switching to iPhone Native HLS Stream...', 'fa-mobile-screen');
-                    launchCinemaPlayer(activeStreamList[hlsIdx].url, activeStreamTitle, activeStreamList, hlsIdx);
-                    return;
+            // 📱 iPhone / iOS Safari Live ClearKey-to-HLS Relay: convert ClearKey DASH (.mpd) on-the-fly into Apple-native .m3u8!
+            if ((url.includes('.mpd') || (activeStream && activeStream.mpdUrl)) && isIosBrowserWithoutDash()) {
+                const notWeb = Boolean(activeStream && activeStream.behaviorHints && activeStream.behaviorHints.notWebReady);
+                if (activeClearkey && !notWeb) {
+                    const rawMpd = (activeStream && activeStream.mpdUrl) ? activeStream.mpdUrl : url;
+                    url = `${API_BASE}/api/ios-hls/stream/index.m3u8?url=${encodeURIComponent(rawMpd)}&key=${encodeURIComponent(activeClearkey)}`;
+                    currentPlayingUrl = url;
+                    showToast('Starting iPhone Live HD Stream (~2s)...', 'fa-mobile-screen');
+                } else {
+                    const nextIdx = (activeStreamList || []).findIndex((s, idx) => idx !== activeStreamIndex && classifyStreamMeta(s).isWeb);
+                    if (nextIdx !== -1) {
+                        showToast('Switching to iPhone-Compatible Live Server...', 'fa-mobile-screen');
+                        launchCinemaPlayer(activeStreamList[nextIdx].url, activeStreamTitle, activeStreamList, nextIdx);
+                        return;
+                    }
                 }
             }
             // 🚀 Google Shaka Player Engine with ClearKey DRM Handshake (Only for raw MPD manifests without HLS)

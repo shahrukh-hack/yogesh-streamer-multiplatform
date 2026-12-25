@@ -5,6 +5,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const os = require('os');
+const { spawn } = require('child_process');
+
+let FFMPEG_BIN = 'ffmpeg';
+try {
+    const staticPath = require('ffmpeg-static');
+    if (staticPath) FFMPEG_BIN = staticPath;
+} catch (e) {}
 
 const PORT = process.env.PORT || 10000;
 const UPSTREAM_RESOLVERS = (process.env.UPSTREAM_RESOLVERS || process.env.UPSTREAM_RESOLVER || 'https://cncverse.dpdns.org')
@@ -675,6 +683,92 @@ async function getLiveCricketEventChannels() {
 // 🏏 NATIVE CRICIFY LIVE SPORTS ENGINE (Firebase Remote Config + AES-128-CBC)
 // Auto-rotates API domain every 6h; live cricket & sports events cached 3 mins
 // ============================================================================
+// ============================================================================
+// 📱 APPLE iPHONE / SAFARI ON-DEMAND CLEARKEY DASH-TO-HLS RELAY (-c copy, 0% transcoding)
+// Shared across all iPhones watching the same match; auto-stops 35s after last viewer leaves
+// ============================================================================
+const iosHlsRelays = new Map();
+const MAX_IOS_HLS_RELAYS = 2;
+
+function stripDashMpdToSingleQuality(xml, mpdUrl) {
+    if (!xml || typeof xml !== 'string') return '';
+    const baseUrl = mpdUrl.replace(/[^/]*(\?.*)?$/, '');
+    let out = xml;
+    if (!/<MPD[^>]*>[\s\r\n]*<BaseURL>\s*https?:\/\//i.test(out)) {
+        out = out.replace(/(<MPD[^>]*>)/i, `$1\n<BaseURL>${baseUrl}</BaseURL>`);
+    }
+    out = out.replace(/<AdaptationSet\b[\s\S]*?<\/AdaptationSet>/gi, (block) => {
+        const reps = [...block.matchAll(/<Representation\b[\s\S]*?<\/Representation>/gi)];
+        if (reps.length <= 1) return block;
+        const chosen = reps[Math.min(Math.floor(reps.length / 2), reps.length - 1)][0];
+        const firstStart = reps[0].index;
+        const lastMatch = reps[reps.length - 1];
+        const lastEnd = lastMatch.index + lastMatch[0].length;
+        return block.slice(0, firstStart) + chosen + block.slice(lastEnd);
+    });
+    return out;
+}
+
+function stopIosHlsRelay(relayId) {
+    const relay = iosHlsRelays.get(relayId);
+    if (!relay) return;
+    iosHlsRelays.delete(relayId);
+    try { if (relay.proc && relay.proc.exitCode === null) relay.proc.kill('SIGKILL'); } catch (e) {}
+    try { fs.rmSync(relay.dir, { recursive: true, force: true }); } catch (e) {}
+}
+
+setInterval(() => {
+    const now = Date.now();
+    for (const [id, relay] of iosHlsRelays.entries()) {
+        if (now - relay.lastAccess > 35000) stopIosHlsRelay(id);
+    }
+}, 10000).unref();
+
+function ensureIosHlsRelay(mpdUrl, keyHex) {
+    const cleanKey = String(keyHex || '').replace(/[^0-9a-f]/gi, '');
+    const relayId = crypto.createHash('sha1').update(`${mpdUrl}|${cleanKey}`).digest('hex').slice(0, 14);
+    let relay = iosHlsRelays.get(relayId);
+    if (relay && relay.proc && relay.proc.exitCode === null) {
+        relay.lastAccess = Date.now();
+        return relay;
+    }
+    if (relay) stopIosHlsRelay(relayId);
+
+    while (iosHlsRelays.size >= MAX_IOS_HLS_RELAYS) {
+        let oldestId = null, oldestTs = Infinity;
+        for (const [id, r] of iosHlsRelays.entries()) {
+            if (r.lastAccess < oldestTs) { oldestTs = r.lastAccess; oldestId = id; }
+        }
+        if (oldestId) stopIosHlsRelay(oldestId); else break;
+    }
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ys_ios_hls_${relayId}_`));
+    const m3u8Path = path.join(dir, 'index.m3u8');
+    const localMpdUrl = `http://127.0.0.1:${PORT}/api/ios-hls/mpd/${relayId}.mpd`;
+    relay = { id: relayId, mpdUrl, keyHex: cleanKey, dir, m3u8Path, lastAccess: Date.now(), proc: null };
+    iosHlsRelays.set(relayId, relay);
+
+    const args = [
+        '-y', '-loglevel', 'warning',
+        '-cenc_decryption_key', cleanKey,
+        '-i', localMpdUrl,
+        '-c', 'copy',
+        '-f', 'hls',
+        '-hls_time', '2',
+        '-hls_list_size', '6',
+        '-hls_flags', 'delete_segments+append_list',
+        m3u8Path
+    ];
+    try {
+        relay.proc = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'ignore', 'ignore'] });
+        relay.proc.on('error', () => stopIosHlsRelay(relayId));
+    } catch (e) {
+        stopIosHlsRelay(relayId);
+        throw e;
+    }
+    return relay;
+}
+
 const CRICIFY_FRC_URL = 'https://firebaseremoteconfig.googleapis.com/v1/projects/963020218535/namespaces/firebase:fetch?key=AIzaSyAh9jkEU0E_UYxH0m_BKAt-uUSTiTPqhb8';
 const CRICIFY_FRC_APP_ID = '1:963020218535:android:47ec53252c64fb3c9c7b82';
 const CRICIFY_SECRETS = [
@@ -4985,6 +5079,79 @@ const server = http.createServer(async (req, res) => {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ items: [] }));
         }
+        return;
+    }
+
+    // 📱 Apple iPhone / Safari Live ClearKey-to-HLS Relay Routes
+    if (pathname.startsWith('/api/ios-hls/mpd/') && pathname.endsWith('.mpd')) {
+        const relayId = pathname.slice('/api/ios-hls/mpd/'.length, -4).replace(/[^a-z0-9]/gi, '');
+        const relay = iosHlsRelays.get(relayId);
+        if (!relay) { res.writeHead(404); res.end('Relay not found'); return; }
+        try {
+            const rawXml = await fetchTextSimple(relay.mpdUrl, 8000);
+            res.writeHead(200, { 'Content-Type': 'application/dash+xml; charset=utf-8', 'Cache-Control': 'no-cache' });
+            res.end(stripDashMpdToSingleQuality(rawXml, relay.mpdUrl));
+        } catch (e) {
+            res.writeHead(502); res.end('Upstream MPD error');
+        }
+        return;
+    }
+
+    if (pathname === '/api/ios-hls/stream/index.m3u8') {
+        const mpdUrl = String(parsedUrl.query.url || '').trim();
+        const keyRaw = String(parsedUrl.query.key || '').trim();
+        const keyHex = keyRaw.includes(':') ? keyRaw.split(':')[1] : keyRaw;
+        if (!mpdUrl.startsWith('https://') || !/\.mpd(\?|$)/i.test(mpdUrl) || !/^[0-9a-f]{32}$/i.test(keyHex)) {
+            res.writeHead(400, { 'Content-Type': 'text/plain' });
+            res.end('Invalid url or key');
+            return;
+        }
+        const parsedMpdHost = (url.parse(mpdUrl).hostname || '').toLowerCase();
+        if (!parsedMpdHost || parsedMpdHost === 'localhost' || parsedMpdHost.startsWith('127.') || parsedMpdHost.startsWith('10.') || parsedMpdHost.startsWith('192.168.') || parsedMpdHost.startsWith('169.254.') || parsedMpdHost === '0.0.0.0') {
+            res.writeHead(403, { 'Content-Type': 'text/plain' });
+            res.end('Forbidden host');
+            return;
+        }
+        try {
+            const relay = ensureIosHlsRelay(mpdUrl, keyHex);
+            relay.lastAccess = Date.now();
+            for (let i = 0; i < 48; i++) {
+                if (fs.existsSync(relay.m3u8Path)) {
+                    const txt = fs.readFileSync(relay.m3u8Path, 'utf8');
+                    if (txt.includes('#EXTINF')) {
+                        const rewritten = txt.replace(/^([^#\s][^\r\n]*\.ts)\s*$/gm, `/api/ios-hls/seg/${relay.id}/$1`);
+                        res.writeHead(200, {
+                            'Content-Type': 'application/vnd.apple.mpegurl',
+                            'Access-Control-Allow-Origin': '*',
+                            'Cache-Control': 'no-cache, no-store'
+                        });
+                        res.end(rewritten);
+                        return;
+                    }
+                }
+                if (relay.proc && relay.proc.exitCode !== null) break;
+                await new Promise(r => setTimeout(r, 250));
+            }
+            res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '2' });
+            res.end('HLS relay starting, please retry');
+        } catch (e) {
+            res.writeHead(500, { 'Content-Type': 'text/plain' });
+            res.end(e.message);
+        }
+        return;
+    }
+
+    if (pathname.startsWith('/api/ios-hls/seg/')) {
+        const parts = pathname.slice('/api/ios-hls/seg/'.length).split('/');
+        const relayId = (parts[0] || '').replace(/[^a-z0-9]/gi, '');
+        const segFile = path.basename(parts[1] || '');
+        const relay = iosHlsRelays.get(relayId);
+        if (!relay || !segFile.endsWith('.ts')) { res.writeHead(404); res.end(); return; }
+        relay.lastAccess = Date.now();
+        const segPath = path.join(relay.dir, segFile);
+        if (!fs.existsSync(segPath)) { res.writeHead(404); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=10' });
+        fs.createReadStream(segPath).pipe(res);
         return;
     }
 

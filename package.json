@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node server.js"
   },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
   "keywords": [
     "stremio",
     "stremio-addon",
