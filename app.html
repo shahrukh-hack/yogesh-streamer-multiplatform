@@ -7692,24 +7692,28 @@
         let allLoadedGujarati = [];
         let currentGujaratiList = [];
         let currentGujaratiRenderedCount = 0;
+        let gujaratiFilterState = { source: 'ALL', category: 'ALL', query: '' };
+
+        function sortGujaratiLatest(list) {
+            return (list || []).sort((a, b) => {
+                const matchA = (a.name || '').match(/\b(19\d\d|20\d\d)\b/);
+                const matchB = (b.name || '').match(/\b(19\d\d|20\d\d)\b/);
+                const yA = matchA ? parseInt(matchA[1], 10) : 2026;
+                const yB = matchB ? parseInt(matchB[1], 10) : 2026;
+                return yB - yA;
+            });
+        }
+
         function loadGujaratiPage(source = 'ALL') {
             const grid = document.getElementById('gujarati-grid');
             if (grid) grid.innerHTML = '<div class="spinner-gold"><i class="fas fa-spinner fa-spin"></i></div>';
             if (!dynamicGujaratiMovies || dynamicGujaratiMovies.length === 0) {
                 initGujaratiLibrary();
             }
-                            // Sort by release year descending so 2026 / 2025 newest titles always appear at the top
-                dynamicGujaratiMovies.sort((a, b) => {
-                    const matchA = (a.name || '').match(/\b(19\d\d|20\d\d)\b/);
-                    const matchB = (b.name || '').match(/\b(19\d\d|20\d\d)\b/);
-                    const yA = matchA ? parseInt(matchA[1], 10) : 2026;
-                    const yB = matchB ? parseInt(matchB[1], 10) : 2026;
-                    return yB - yA;
-                });
-                allLoadedGujarati = [...dynamicGujaratiMovies];
-            const badge = document.getElementById('gujarati-count-badge');
-            if (badge) badge.innerText = `${allLoadedGujarati.length}+ Blockbusters & Series`;
-            renderGujaratiGrid(allLoadedGujarati, true);
+            sortGujaratiLatest(dynamicGujaratiMovies);
+            allLoadedGujarati = [...dynamicGujaratiMovies];
+            gujaratiFilterState.source = source || 'ALL';
+            applyGujaratiFilters();
         }
         function renderGujaratiGrid(items, reset = true) {
             const grid = document.getElementById('gujarati-grid');
@@ -7767,48 +7771,11 @@
                 grid.appendChild(loadWrap);
             }
         }
-        function changeGujaratiSource(val) {
-            if (val === 'ALL') {
-                renderGujaratiGrid(allLoadedGujarati, true);
-            } else if (val === 'MDRIVE') {
-                const filtered = allLoadedGujarati.filter(item => {
-                    const id = (item.id || '').toLowerCase();
-                    const desc = (item.description || '').toLowerCase();
-                    const name = (item.name || '').toLowerCase();
-                    return id.includes('mdrive') || desc.includes('moviesdrive') || id.includes('moviesdrive');
-                });
-                renderGujaratiGrid(filtered, true);
-            } else if (val === 'CASTLE') {
-                const filtered = allLoadedGujarati.filter(item => {
-                    const id = item.id || '';
-                    return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
-                });
-                renderGujaratiGrid(filtered, true);
-            } else if (val === 'HDHUB') {
-                const filtered = allLoadedGujarati.filter(item => {
-                    const id = item.id || '';
-                    return id.includes('SERIdWI0VT') || id.includes('SERIdWI0VU') || id.toLowerCase().includes('hdhub');
-                });
-                renderGujaratiGrid(filtered, true);
-            } else if (val === 'ROG') {
-                const filtered = allLoadedGujarati.filter(item => {
-                    const id = item.id || '';
-                    return id.includes('Um9nbW92aWVz') || id.toLowerCase().includes('rogmovies') || id.toLowerCase().includes('rog');
-                });
-                renderGujaratiGrid(filtered, true);
-            } else {
-                loadGujaratiPage(val);
-            }
-        }
-        function filterGujaratiCategory(cat, btn) {
-            if (btn) {
-                document.querySelectorAll('#gujarati-chips .chip-pill').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            }
-            if (cat === 'ALL') {
-                renderGujaratiGrid(allLoadedGujarati);
-            } else if (cat === 'LIVE') {
-                const liveGuj = VERIFIED_LIVE_CHANNELS.filter(c => c.cat === 'GUJARATI').map(c => ({
+        function applyGujaratiFilters() {
+            const { source, category, query } = gujaratiFilterState;
+            let list = [];
+            if (category === 'LIVE') {
+                list = VERIFIED_LIVE_CHANNELS.filter(c => c.cat === 'GUJARATI').map(c => ({
                     id: c.name,
                     name: c.name,
                     poster: c.logo || BRAND_LOGO,
@@ -7816,22 +7783,68 @@
                     url: c.url,
                     imdbRating: '1080p'
                 }));
-                renderGujaratiGrid(liveGuj);
             } else {
-                const filtered = allLoadedGujarati.filter(item => item.cat === cat || (cat === 'OTT' && (item.name.includes('Shemaroo') || item.name.includes('OHO') || item.name.includes('JOJO') || item.cat === 'OTT')));
-                renderGujaratiGrid(filtered);
+                list = [...allLoadedGujarati];
+                if (source === 'MDRIVE') {
+                    list = list.filter(item => {
+                        const id = (item.id || '').toLowerCase();
+                        const desc = (item.description || '').toLowerCase();
+                        return id.includes('mdrive') || desc.includes('moviesdrive') || id.includes('moviesdrive');
+                    });
+                } else if (source === 'CASTLE') {
+                    list = list.filter(item => {
+                        const id = item.id || '';
+                        return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
+                    });
+                } else if (source === 'HDHUB') {
+                    list = list.filter(item => {
+                        const id = item.id || '';
+                        return id.includes('SERIdWI0VT') || id.includes('SERIdWI0VU') || id.toLowerCase().includes('hdhub');
+                    });
+                } else if (source === 'ROG') {
+                    list = list.filter(item => {
+                        const id = item.id || '';
+                        return id.includes('Um9nbW92aWVz') || id.toLowerCase().includes('rogmovies') || id.toLowerCase().includes('rog');
+                    });
+                }
+                if (category === 'MOVIE') {
+                    list = list.filter(item => item.cat === 'MOVIE' || (!item.cat && item.type !== 'series'));
+                } else if (category === 'SERIES') {
+                    list = list.filter(item => item.cat === 'SERIES' || item.type === 'series');
+                } else if (category === 'OTT') {
+                    list = list.filter(item => {
+                        const hay = `${item.name || ''} ${item.description || ''} ${(item.genres || []).join(' ')}`.toLowerCase();
+                        return item.cat === 'OTT' || hay.includes('shemaroo') || hay.includes('oho') || hay.includes('jojo');
+                    });
+                }
             }
+            const q = (query || '').trim().toLowerCase();
+            if (q) {
+                list = list.filter(item => (item.name || '').toLowerCase().includes(q));
+            }
+            const badge = document.getElementById('gujarati-count-badge');
+            if (badge) {
+                badge.innerText = list.length === allLoadedGujarati.length
+                    ? `${list.length}+ Blockbusters & Series`
+                    : `${list.length} of ${allLoadedGujarati.length} Titles`;
+            }
+            renderGujaratiGrid(list, true);
+        }
+        function changeGujaratiSource(val) {
+            gujaratiFilterState.source = val || 'ALL';
+            applyGujaratiFilters();
+        }
+        function filterGujaratiCategory(cat, btn) {
+            if (btn) {
+                document.querySelectorAll('#gujarati-chips .chip-pill').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            }
+            gujaratiFilterState.category = cat || 'ALL';
+            applyGujaratiFilters();
         }
         function filterGujaratiBySearch(q) {
-            const query = (q || '').trim().toLowerCase();
-            if (!query) {
-                renderGujaratiGrid(allLoadedGujarati);
-                return;
-            }
-            const filtered = allLoadedGujarati.filter(item => 
-                (item.name || '').toLowerCase().includes(query)
-            );
-            renderGujaratiGrid(filtered);
+            gujaratiFilterState.query = q || '';
+            applyGujaratiFilters();
         }
         function openGujaratiVaultModal() { switchNavTab('tab-gujarati', 6); return; 
             renderGujaratiVaultGrid(dynamicGujaratiMovies);
@@ -9010,6 +9023,7 @@
                     } catch(e) {}
                 }));
                 // Update Gujarati Vault modal count, dedicated tab badge & home rail
+                sortGujaratiLatest(dynamicGujaratiMovies);
                 allLoadedGujarati = [...dynamicGujaratiMovies];
                 const badge = document.getElementById('gujarati-vault-count-badge');
                 if (badge) badge.innerText = `${dynamicGujaratiMovies.length} Blockbusters & Series`;
@@ -9017,10 +9031,10 @@
                 if (tabBadge) tabBadge.innerText = `${allLoadedGujarati.length}+ Blockbusters & Series`;
                 renderStandardRail(dynamicGujaratiMovies.slice(0, 16), 'home-gujarati-track', 'movie');
                 
-                // If user is currently looking at Gujarati tab, refresh grid seamlessly
+                // If user is currently looking at Gujarati tab, refresh grid seamlessly with active filters
                 const activeTab = document.querySelector('.tab-view.active');
                 if (activeTab && activeTab.id === 'tab-gujarati') {
-                    renderGujaratiGrid(allLoadedGujarati, false);
+                    applyGujaratiFilters();
                 }
             } catch(e) {}
         }

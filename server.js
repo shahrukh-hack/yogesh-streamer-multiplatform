@@ -2426,16 +2426,55 @@ async function getNativeWebSeriesCatalog() {
     return items.length > 0 ? items : (cachedWebSeriesCatalog || CASTLE_CURATED_SERIES);
 }
 
-async function getNativeHDHub4uCatalog() {
+const cachedHDHubSearch = new Map();
+
+function isUrlAlive(targetUrl, extraHeaders = {}, timeoutMs = 2600) {
+    return new Promise((resolve) => {
+        if (!targetUrl || !targetUrl.startsWith('http')) return resolve(false);
+        try {
+            const parsed = url.parse(targetUrl);
+            const client = parsed.protocol === 'https:' ? https : http;
+            const req = client.request({
+                hostname: parsed.hostname,
+                port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+                path: parsed.path,
+                method: 'GET',
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'Range': 'bytes=0-0',
+                    ...extraHeaders
+                },
+                timeout: timeoutMs
+            }, (res) => {
+                res.resume();
+                const ok = res.statusCode >= 200 && res.statusCode < 400;
+                resolve(ok);
+            });
+            req.on('error', () => resolve(false));
+            req.on('timeout', () => { req.destroy(); resolve(false); });
+            req.end();
+        } catch (e) {
+            resolve(false);
+        }
+    });
+}
+
+async function getNativeHDHub4uCatalog(query = '') {
+    const q = (query || '').trim();
     const now = Date.now();
-    if (cachedHDHubCatalog && (now - lastHDHubCatalogFetch < 900000)) { // 15 mins cache
+    if (!q && cachedHDHubCatalog && (now - lastHDHubCatalogFetch < 900000)) { // 15 mins cache
         return cachedHDHubCatalog;
+    }
+    if (q) {
+        const hit = cachedHDHubSearch.get(q.toLowerCase());
+        if (hit && (now - hit.ts < 900000)) return hit.metas;
     }
 
     try {
         const domains = await getLiveDomains();
         const baseDomain = domains.HDHUB4u || 'https://new11.hdhub4u.cl';
-        const html = await fetchHtml(baseDomain);
+        const targetUrl = q ? `${baseDomain}/?s=${encodeURIComponent(q)}` : baseDomain;
+        const html = await fetchHtml(targetUrl, { 'Referer': baseDomain }, 7000);
         
         const regex = /<a[^>]+href="([^"]+)"[^>]+(?:aria-label|title)="([^"]+)"[^>]*>[\s\S]*?<img[^>]+src="([^"]+)"/gi;
         let match;
@@ -2452,6 +2491,10 @@ async function getNativeHDHub4uCatalog() {
                 if (slug && !seenSlugs.has(slug)) {
                     seenSlugs.add(slug);
                     const cleanTitle = rawTitle.replace(/&#038;/g, '&').replace(/\|.*$/, '').trim();
+                    if (q) {
+                        const qLow = q.toLowerCase();
+                        if (!cleanTitle.toLowerCase().includes(qLow) && !slug.toLowerCase().includes(qLow)) continue;
+                    }
                     const isSeries = cleanTitle.toLowerCase().includes('season') || cleanTitle.toLowerCase().includes('series') || cleanTitle.toLowerCase().includes('ep-');
                     const fullPoster = poster.startsWith('http') ? poster : `${baseDomain}${poster}`;
                     
@@ -2469,14 +2512,19 @@ async function getNativeHDHub4uCatalog() {
         }
         
         if (items.length > 0) {
-            cachedHDHubCatalog = items;
-            lastHDHubCatalogFetch = now;
+            if (q) {
+                if (cachedHDHubSearch.size > 40) cachedHDHubSearch.clear();
+                cachedHDHubSearch.set(q.toLowerCase(), { ts: now, metas: items });
+            } else {
+                cachedHDHubCatalog = items;
+                lastHDHubCatalogFetch = now;
+            }
             return items;
         }
     } catch(err) {
         console.error('Error fetching native HDHub4u catalog:', err.message);
     }
-    return cachedHDHubCatalog || [];
+    return q ? [] : (cachedHDHubCatalog || []);
 }
 
 async function getNativeHDHub4uStreams(slug, host = '') {
@@ -2568,15 +2616,22 @@ async function getNativeHDHub4uStreams(slug, host = '') {
             }
         }
 
-        // If no direct HLS/R2 stream was extracted (e.g. trailer-only or encrypted host), fall back to Castle HLS + MoviesDrive R2
-        if (streams.length === 0) {
+        // Verify extracted streams are alive (drop 404/429/502 dead links before returning)
+        let verifiedStreams = streams;
+        if (streams.length > 0) {
+            const checks = await Promise.all(streams.map(s => isUrlAlive(s.hlsUrl || s.url, s.behaviorHints?.proxyHeaders?.request || {}, 2800)));
+            verifiedStreams = streams.filter((_, idx) => checks[idx]);
+        }
+
+        // If no alive HLS/R2 stream was extracted (e.g. dead 429/502 host or trailer-only), fall back to Castle HLS + MoviesDrive R2
+        if (verifiedStreams.length === 0) {
             const fallback = await resolveByTitleMultiEngine(slug, false);
             if (fallback?.streams?.length) {
-                streams.push(...fallback.streams);
+                verifiedStreams.push(...fallback.streams);
             }
         }
 
-        return { streams };
+        return { streams: verifiedStreams };
     } catch(err) {
         console.error(`Error resolving HDHub4u stream for ${slug}:`, err.message);
         return { streams: [] };
@@ -2843,7 +2898,33 @@ async function getNativeMoviesDriveStreams(slug) {
                 }
             } catch (e) {}
         }
-        return { streams };
+
+        // Filter out dead PixelDrain (404) links before returning to user
+        let aliveStreams = streams;
+        if (streams.some(s => (s.url || '').includes('pixeldrain.com'))) {
+            const checks = await Promise.all(streams.map(s =>
+                (s.url || '').includes('pixeldrain.com') ? isUrlAlive(s.url, {}, 2500) : Promise.resolve(true)
+            ));
+            aliveStreams = streams.filter((_, idx) => checks[idx]);
+        }
+
+        // If MoviesDrive links are all dead (e.g. 404 PixelDrain), try Castle HLS by title
+        if (aliveStreams.length === 0) {
+            const cleanTitle = (slug || '').replace(/-(?:19|20)\d{2}[\s\S]*$/i, '').replace(/-/g, ' ').trim();
+            if (cleanTitle) {
+                try {
+                    const castleMatches = await getNativeCastleCatalog(cleanTitle, null);
+                    if (castleMatches && castleMatches[0]) {
+                        const cParsed = parseCastleId(castleMatches[0].id);
+                        if (cParsed) {
+                            const cRes = await getNativeCastleStreams(cParsed.movieId, null);
+                            if (cRes?.streams?.length) aliveStreams.push(...cRes.streams);
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+        return { streams: aliveStreams };
     } catch(err) {
         console.error(`Error resolving MoviesDrive stream for ${slug}:`, err.message);
         return { streams: [] };
@@ -6011,8 +6092,8 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         if (pathname.includes('native_hdhub4u_movies')) {
-            const rawMetas = await getNativeHDHub4uCatalog();
-            const metas = filterCatalogByQuery(rawMetas, pathname);
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNativeHDHub4uCatalog(searchQuery);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
             return;
