@@ -550,6 +550,91 @@ function getNativeGujaratiCatalog() {
     });
 }
 
+// 🦁 BollyFlix Discovery -> Castle HLS-Verified Gujarati Movies (Zero .zip dead links!)
+let cachedBollyFlixGujarati = null;
+let lastBollyFlixGujaratiFetch = 0;
+
+function normalizeGujTitle(t) {
+    return String(t || '')
+        .toLowerCase()
+        .replace(/&#0?38;|&amp;/g, 'and')
+        .replace(/&#\d+;|&[a-z]+;/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+async function getNativeBollyFlixGujaratiVerified() {
+    const now = Date.now();
+    if (cachedBollyFlixGujarati && (now - lastBollyFlixGujaratiFetch < 1800000)) { // 30m cache
+        return cachedBollyFlixGujarati;
+    }
+    try {
+        const domains = await getLiveDomains();
+        const baseDomain = (domains.bollyflix || 'https://new.bollyflix.ng').replace(/\/+$/, '');
+        const html = await fetchHtml(`${baseDomain}/?s=gujarati`, { 'Referer': baseDomain }, 9000);
+        const articles = html.match(/<article\b[\s\S]*?<\/article>/gi) || [];
+
+        const candidates = [];
+        const seenNames = new Set();
+        for (const art of articles) {
+            const tm = art.match(/title="([^"]+)"/i);
+            const im = art.match(/<img[^>]+src="([^"]+)"/i);
+            if (!tm) continue;
+            const rawTitle = tm[1].replace(/&#0?38;/g, '&').replace(/&#8230;/g, '').replace(/^Download\s+/i, '').trim();
+            const yearM = rawTitle.match(/\b(19\d\d|20\d\d)\b/);
+            const year = yearM ? yearM[1] : '2026';
+            const cleanName = rawTitle.replace(/\s*\((?:19|20)\d\d\)[\s\S]*$/, '').replace(/\s*Gujarati[\s\S]*$/i, '').trim();
+            const norm = normalizeGujTitle(cleanName);
+            if (!norm || norm.length < 3 || seenNames.has(norm)) continue;
+            seenNames.add(norm);
+            candidates.push({
+                cleanName,
+                norm,
+                year,
+                poster: im ? im[1] : ''
+            });
+        }
+
+        const verified = [];
+        const seenCastleIds = new Set();
+        const BATCH_SIZE = 4;
+        for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
+            const batch = candidates.slice(i, i + BATCH_SIZE);
+            const results = await Promise.allSettled(batch.map(async (c) => {
+                const matches = await getNativeCastleCatalog(c.cleanName, null);
+                if (!Array.isArray(matches) || matches.length === 0) return null;
+                // Strict exact normalized match so we only surface real Gujarati movies with Castle HLS
+                const hit = matches.find(m => normalizeGujTitle(m.name) === c.norm);
+                if (!hit || !hit.id || seenCastleIds.has(hit.id)) return null;
+                seenCastleIds.add(hit.id);
+                return {
+                    id: hit.id,
+                    name: `${hit.name || c.cleanName} (${c.year})`,
+                    type: hit.type || 'movie',
+                    poster: hit.poster || c.poster || BRAND_LOGO,
+                    background: hit.background || hit.poster || c.poster || BRAND_LOGO,
+                    imdbRating: hit.imdbRating || '8.1',
+                    cat: hit.type === 'series' ? 'SERIES' : 'MOVIE',
+                    description: `${c.cleanName} (${c.year}) • BollyFlix Discovery • Verified In-App Castle HLS (Web & iPhone Ready)`,
+                    isWebPlayable: true
+                };
+            }));
+            for (const r of results) {
+                if (r.status === 'fulfilled' && r.value) verified.push(r.value);
+            }
+        }
+
+        if (verified.length > 0) {
+            cachedBollyFlixGujarati = verified;
+            lastBollyFlixGujaratiFetch = now;
+        }
+        return verified.length > 0 ? verified : (cachedBollyFlixGujarati || []);
+    } catch (e) {
+        console.error('BollyFlix Gujarati discovery error:', e.message);
+        return cachedBollyFlixGujarati || [];
+    }
+}
+
 const FANCODE_API_URL = 'https://raw.githubusercontent.com/Jitendra-unatti/fancode/refs/heads/main/data/fancode.json';
 const DOMAINS_API_URL = 'https://raw.githubusercontent.com/phisher98/TVVVV/refs/heads/main/domains.json';
 const FIREBASE_DOMAINS_URL = 'https://cloudstreampluginhelper-default-rtdb.firebaseio.com/.json';
@@ -6065,6 +6150,13 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/catalog/')) {
                 if (pathname.includes('native_web_series') || pathname.includes('native_ott_series')) {
             const rawMetas = await getNativeWebSeriesCatalog();
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_bollyflix_gujarati')) {
+            const rawMetas = await getNativeBollyFlixGujaratiVerified();
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));

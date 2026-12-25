@@ -8995,10 +8995,11 @@
                 initGujaratiLibrary();
             }
             const seenIds = new Set(dynamicGujaratiMovies.map(g => g.id));
-            // Rate-limit-safe: query ONLY our 3 server-cached native catalogs once per session (zero 19-request burst!)
+            // Rate-limit-safe: query ONLY our 4 server-cached native catalogs once per session (zero burst!)
             const endpoints = [
                 `${API_BASE}/catalog/movie/native_moviesdrive_movies/search=gujarati.json`,
                 `${API_BASE}/catalog/movie/cnc_CastleTV_other/search=gujarati.json`,
+                `${API_BASE}/catalog/movie/native_bollyflix_gujarati.json`,
                 `${API_BASE}/catalog/movie/native_hdhub4u_movies/search=gujarati.json`
             ];
             try {
