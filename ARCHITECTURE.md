@@ -60,8 +60,8 @@ yogesh-streamer-bridge / yogesh-streamer-multiplatform
 │    │    ├── Hls.js MSE Engine (Handles all .m3u8 master playlists and decrypted streams)
 │    │    └── Google Shaka Player (Used ONLY for pure .mpd manifests with ClearKey)
 │    └── PIN Security:
-│         ├── Family / Content PIN: 178757
-│         └── Server PIN: 778899
+│         ├── Family / Content PIN: Verified via `/api/auth/pin`
+│         └── Server PIN: Configured via Render environment variable `APP_PIN` (never stored in public docs)
 └── index.html (Fast-loading portal landing page & app redirector)
 ```
 

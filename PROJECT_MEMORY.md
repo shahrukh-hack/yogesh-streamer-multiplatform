@@ -77,8 +77,8 @@
 ---
 
 ## 🔐 3. Fixed Signing & Security Credentials
-* **Keystore File:** `app/release.jks`
-* **Keystore Password:** `yogesh_streamer_pass`
-* **Key Alias:** `yogesh`
-* **Key Password:** `yogesh_streamer_pass`
+* **Keystore File:** `release.keystore` (deterministic release keystore; never regenerate or change alias)
+* **Keystore Password:** Managed via `KEYSTORE_PASSWORD` environment variable / GitHub Actions Secret (do not commit plaintext passwords to docs)
+* **Key Alias:** `yogesh` (or `KEY_ALIAS` env var)
+* **Key Password:** Managed via `KEY_PASSWORD` environment variable / GitHub Actions Secret
 * **DName:** `CN=Yogesh, OU=Streamer, O=Yogesh, L=Ahmedabad, S=Gujarat, C=IN`

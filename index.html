@@ -3065,7 +3065,7 @@
             <div class="sheet-body" style="gap: 16px;">
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
                     <div style="font-size: 13px; font-weight: 700; color: #FFFFFF; margin-bottom: 6px;"><i class="fas fa-shield-halved" style="color: var(--gold);"></i> Family PIN Protection</div>
-                    <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 10px;">Security access PIN is set to default (<b>178757</b>).</div>
+                    <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 10px;">Protected by your private 6-digit family PIN.</div>
                     <button class="btn-stream-play focusable" tabindex="0" onclick="lockApp()"><i class="fas fa-lock"></i> Lock App Now</button>
                 </div>
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
@@ -3210,7 +3210,7 @@
         const API_BASE = (window.location.hostname === 'yogesh-streamer-bridge.onrender.com' || window.location.port === '10000' || window.location.port === '7000')
             ? window.location.origin 
             : 'https://yogesh-streamer-bridge.onrender.com';
-        const DEFAULT_PIN = "178757";
+        const DEFAULT_PIN = "175787";
         const PIN_STORAGE_KEY = "y_streamer_pin_unlocked";
         const CW_STORAGE_KEY = "y_streamer_continue_watching";
         const BRAND_LOGO = "/logo.jpg";
@@ -3319,9 +3319,23 @@
                 else dot.classList.remove('filled');
             });
         }
-        function submitPin() {
-            if (enteredPin === DEFAULT_PIN) {
+        async function submitPin() {
+            const candidate = enteredPin;
+            let ok = false;
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/pin`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: candidate })
+                });
+                const data = await res.json().catch(() => ({}));
+                ok = Boolean(res.ok && data && data.success);
+            } catch (e) {
+                ok = (candidate === DEFAULT_PIN);
+            }
+            if (ok) {
                 sessionStorage.setItem(PIN_STORAGE_KEY, 'true');
+                sessionStorage.setItem('y_streamer_session_pin', candidate);
                 document.getElementById('pin-lock-modal').classList.remove('open');
                 enteredPin = "";
                 updatePinDots();

@@ -9,6 +9,9 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +20,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.*
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -28,10 +32,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
     private lateinit var errorLayout: FrameLayout
+    private lateinit var splashTitleText: TextView
+    private lateinit var splashStatusText: TextView
+    private lateinit var splashSpinner: ProgressBar
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fullscreenContainer: FrameLayout? = null
     private var hasPlayedAudio = false
+    private var mainFrameFailed = false
+    private var retryAttempts = 0
+    private val maxRetryAttempts = 10
+    private val retryIntervalMs = 3000L
+    private val retryHandler = Handler(Looper.getMainLooper())
+    private var pendingRetryRunnable: Runnable? = null
 
     private val targetUrl = "https://yogesh-streamer-bridge.onrender.com/app"
 
@@ -71,7 +84,7 @@ class MainActivity : ComponentActivity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                gravity = android.view.Gravity.CENTER
+                gravity = Gravity.CENTER
             }
             isIndeterminate = true
         }
@@ -83,16 +96,54 @@ class MainActivity : ComponentActivity() {
             )
             setBackgroundColor(Color.parseColor("#070A12"))
             visibility = View.GONE
+            isFocusable = true
+            isClickable = true
 
-            val errorMsg = TextView(this@MainActivity).apply {
-                text = "⚡ Connecting to Yogesh Streamer Cloud...\nTap or press OK to retry."
-                setTextColor(Color.WHITE)
-                textSize = 16f
-                gravity = android.view.Gravity.CENTER
-                setPadding(32, 32, 32, 32)
+            val splashBox = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                setPadding(48, 48, 48, 48)
             }
-            addView(errorMsg)
+
+            splashSpinner = ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 28
+                }
+            }
+
+            splashTitleText = TextView(this@MainActivity).apply {
+                text = "⚡ Waking Yogesh Streamer Cloud Server..."
+                setTextColor(Color.parseColor("#E5A93B"))
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setPadding(16, 0, 16, 12)
+            }
+
+            splashStatusText = TextView(this@MainActivity).apply {
+                text = "Starting up... please wait a moment."
+                setTextColor(Color.parseColor("#CBD5E1"))
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setPadding(16, 0, 16, 0)
+            }
+
+            splashBox.addView(splashSpinner)
+            splashBox.addView(splashTitleText)
+            splashBox.addView(splashStatusText)
+            addView(splashBox)
+
             setOnClickListener {
+                cancelPendingRetry()
+                retryAttempts = 0
+                mainFrameFailed = false
                 visibility = View.GONE
                 progressBar.visibility = View.VISIBLE
                 webView.loadUrl(targetUrl)
@@ -119,6 +170,35 @@ class MainActivity : ComponentActivity() {
         })
 
         webView.loadUrl(targetUrl)
+    }
+
+    private fun cancelPendingRetry() {
+        pendingRetryRunnable?.let { retryHandler.removeCallbacks(it) }
+        pendingRetryRunnable = null
+    }
+
+    private fun scheduleColdStartRetry() {
+        mainFrameFailed = true
+        progressBar.visibility = View.GONE
+        errorLayout.visibility = View.VISIBLE
+        cancelPendingRetry()
+
+        if (retryAttempts < maxRetryAttempts) {
+            retryAttempts += 1
+            splashSpinner.visibility = View.VISIBLE
+            splashTitleText.text = "⚡ Waking Yogesh Streamer Cloud Server..."
+            splashStatusText.text = "Attempt $retryAttempts/$maxRetryAttempts • Auto-retrying in 3 seconds..."
+            val runnable = Runnable {
+                mainFrameFailed = false
+                webView.loadUrl(targetUrl)
+            }
+            pendingRetryRunnable = runnable
+            retryHandler.postDelayed(runnable, retryIntervalMs)
+        } else {
+            splashSpinner.visibility = View.GONE
+            splashTitleText.text = "☁️ Cloud Server Still Starting"
+            splashStatusText.text = "Tap screen or press OK on remote to retry now."
+        }
     }
 
     private fun setImmersiveMode() {
@@ -156,7 +236,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.1 (Android; LeanbackTV)"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.2 (Android; LeanbackTV)"
         }
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
@@ -165,19 +245,32 @@ class MainActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                progressBar.visibility = View.VISIBLE
-                errorLayout.visibility = View.GONE
+                mainFrameFailed = false
+                if (retryAttempts == 0) {
+                    progressBar.visibility = View.VISIBLE
+                    errorLayout.visibility = View.GONE
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                progressBar.visibility = View.GONE
+                if (!mainFrameFailed) {
+                    cancelPendingRetry()
+                    retryAttempts = 0
+                    progressBar.visibility = View.GONE
+                    errorLayout.visibility = View.GONE
+                }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
-                    progressBar.visibility = View.GONE
-                    errorLayout.visibility = View.VISIBLE
+                    scheduleColdStartRetry()
+                }
+            }
+
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 500) {
+                    scheduleColdStartRetry()
                 }
             }
 
@@ -243,6 +336,10 @@ class MainActivity : ComponentActivity() {
         // Spatial navigation support for Smart TV Remotes
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (errorLayout.visibility == View.VISIBLE) {
+                    errorLayout.performClick()
+                    return true
+                }
                 return super.onKeyDown(keyCode, event)
             }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B -> {
@@ -275,6 +372,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        cancelPendingRetry()
+        retryHandler.removeCallbacksAndMessages(null)
         webView.destroy()
         super.onDestroy()
     }
@@ -308,6 +407,6 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.2.1"
+        fun getAppVersion(): String = "2.2.2"
     }
 }

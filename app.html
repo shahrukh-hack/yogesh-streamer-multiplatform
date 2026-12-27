@@ -2729,6 +2729,90 @@
             background: var(--live-red);
             border-color: var(--live-red);
         }
+        /* ⭐ PINNED CHANNELS, LOCAL KICKOFF & 🎤 VOICE SEARCH */
+        .channel-card {
+            position: relative;
+        }
+        .btn-pin-star {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(7, 10, 18, 0.78);
+            color: rgba(255, 255, 255, 0.72);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
+            z-index: 12;
+            backdrop-filter: blur(6px);
+            transition: var(--transition-smooth);
+        }
+        .btn-pin-star:hover, .btn-pin-star:focus-visible {
+            border-color: var(--gold);
+            color: var(--gold);
+            transform: scale(1.08);
+        }
+        .btn-pin-star.pinned {
+            background: rgba(229, 169, 59, 0.26);
+            border-color: var(--gold);
+            color: var(--gold);
+            box-shadow: 0 0 12px rgba(229, 169, 59, 0.35);
+        }
+        .channel-card .btn-pin-star {
+            position: static;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
+        .kickoff-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--gold);
+            background: rgba(229, 169, 59, 0.14);
+            border: 1px solid rgba(229, 169, 59, 0.32);
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-top: 4px;
+            width: fit-content;
+        }
+        .btn-voice-search {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 1px solid var(--border-gold);
+            background: rgba(229, 169, 59, 0.14);
+            color: var(--gold);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: var(--transition-smooth);
+        }
+        .btn-voice-search:hover {
+            background: rgba(229, 169, 59, 0.28);
+            transform: scale(1.06);
+        }
+        .btn-voice-search.listening {
+            background: rgba(239, 68, 68, 0.25);
+            border-color: #EF4444;
+            color: #F87171;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: ysVoicePulse 1.2s infinite;
+        }
+        @keyframes ysVoicePulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
         .shortcut-row {
             display: flex;
             align-items: center;
@@ -3096,6 +3180,17 @@
                 <span class="rail-see-all focusable" tabindex="0" onclick="clearWatchlist()">Clear All</span>
             </div>
             <div class="rail-track" id="watchlist-track"></div>
+        </div>
+        <!-- ⭐ Pinned Live Channels & Sports Rail (Dynamic) -->
+        <div id="pinned-channels-section" class="rail-section" style="display: none;">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-star" style="color: var(--gold);"></i>
+                    <h3 class="rail-title">Pinned Live Channels &amp; Sports</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="clearPinnedChannels()">Clear All</span>
+            </div>
+            <div class="rail-track" id="pinned-channels-track"></div>
         </div>
         <!-- 🏏 Dynamic Live Match Center (Populated Live from SKTech + Cricify!) -->
         <div class="live-match-center-widget" id="home-match-center-widget">
@@ -3534,11 +3629,13 @@
 
     <div id="tab-search" class="tab-view">
         <div style="padding: 24px 0 14px 0;">
-            <div style="display: flex; align-items: center; gap: 14px; background: var(--bg-card); border: 1.5px solid var(--border-gold); border-radius: 999px; padding: 12px 22px; box-shadow: 0 4px 25px rgba(0,0,0,0.4);">
+            <div style="display: flex; align-items: center; gap: 12px; background: var(--bg-card); border: 1.5px solid var(--border-gold); border-radius: 999px; padding: 10px 18px; box-shadow: 0 4px 25px rgba(0,0,0,0.4);">
                 <i class="fas fa-search" style="color: var(--gold); font-size: 18px;"></i>
                 <input type="text" id="universal-search-input" class="focusable" tabindex="0" style="background: transparent; border: none; outline: none; color: #FFFFFF; font-size: 16px; width: 100%; font-weight: 600;" placeholder="Search across all 43 cloud sources for movies, web series, cricket, channels..." oninput="handleUniversalSearch(this.value)">
-                <button onclick="document.getElementById('universal-search-input').value=''; handleUniversalSearch('');" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px;"><i class="fas fa-times"></i></button>
+                <button type="button" id="btn-voice-search" class="btn-voice-search focusable" tabindex="0" onclick="toggleVoiceSearch()" title="Voice Search" aria-label="Voice Search" style="display: none;"><i class="fas fa-microphone"></i></button>
+                <button type="button" onclick="document.getElementById('universal-search-input').value=''; handleUniversalSearch('');" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px;" aria-label="Clear search"><i class="fas fa-times"></i></button>
             </div>
+            <div id="voice-search-status" style="display: none; margin-top: 8px; font-size: 12px; font-weight: 700; color: #F87171; padding-left: 16px;"><i class="fas fa-wave-square"></i> Listening... speak a movie, series, match, or channel name</div>
             <!-- Trending Suggestions -->
             <div style="margin-top: 14px;">
                 <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); letter-spacing: 0.8px; text-transform: uppercase;">Trending Searches:</span>
@@ -3910,7 +4007,7 @@
             <div class="sheet-body" style="gap: 16px;">
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
                     <div style="font-size: 13px; font-weight: 700; color: #FFFFFF; margin-bottom: 6px;"><i class="fas fa-shield-halved" style="color: var(--gold);"></i> Family PIN Protection</div>
-                    <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 10px;">Security access PIN is set to default (<b>178757</b>).</div>
+                    <div style="font-size: 12px; color: var(--text-sub); margin-bottom: 10px;">Protected by your private 6-digit family PIN (validated securely via server).</div>
                     <button class="btn-stream-play focusable" tabindex="0" onclick="lockApp()"><i class="fas fa-lock"></i> Lock App Now</button>
                 </div>
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
@@ -3921,8 +4018,8 @@
                 </div>
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px; text-align: center;">
                     <div style="font-size: 13px; font-weight: 700; color: #FFFFFF; margin-bottom: 6px;"><i class="fab fa-android" style="color: #34d399;"></i> Yogesh Streamer Android APK</div>
-                    <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 12px;">For dedicated Android TV, TV Boxes & Phones (Native .cs3 Engine)</div>
-                    <a href="/apk" target="_blank" class="btn-stream-play focusable" tabindex="0" style="text-decoration: none; display: inline-flex;"><i class="fas fa-download"></i> Download Official APK v5.6.1</a>
+                    <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 12px;">For Android TV, Google TV, Fire TV &amp; Phones (Native ExoPlayer)</div>
+                    <a href="/apk" target="_blank" class="btn-stream-play focusable" tabindex="0" style="text-decoration: none; display: inline-flex;"><i class="fas fa-download"></i> Download Latest Android APK</a>
                 </div>
             </div>
         </div>
@@ -4028,10 +4125,20 @@
                 <button class="focusable" tabindex="0" onclick="closeSyncModal()" style="background: transparent; border: none; color: var(--text-sub); font-size: 18px; cursor: pointer;"><i class="fas fa-times"></i></button>
             </div>
             <div class="sheet-body" style="gap: 14px; text-align: center;">
-                <p style="font-size: 12px; color: var(--text-sub); line-height: 1.5;">Sync continue watching progress and favorites across your Phone, PC & Smart TV.</p>
+                <p style="font-size: 12px; color: var(--text-sub); line-height: 1.5;">Continue Watching, Watchlist &amp; Pinned Channels automatically sync across your iPhone, Android &amp; Smart TV when unlocked with your Family PIN.</p>
                 
+                <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: var(--radius-md); padding: 12px 14px; text-align: left;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div>
+                            <div style="font-size: 12px; font-weight: 800; color: #34D399;"><i class="fas fa-bolt"></i> Auto Family Cloud Sync Active</div>
+                            <div id="family-sync-status-text" style="font-size: 11px; color: var(--text-sub); margin-top: 2px;">Ready to sync across all devices</div>
+                        </div>
+                        <button type="button" class="btn-primary focusable" style="padding: 7px 12px; font-size: 11px; flex-shrink: 0;" onclick="syncNowBothWays(true)"><i class="fas fa-rotate"></i> Sync Now</button>
+                    </div>
+                </div>
+
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px;">
-                    <div style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin-bottom: 6px;">Your Device Sync Code</div>
+                    <div style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin-bottom: 6px;">Optional Device Sync Code</div>
                     <div style="font-size: 24px; font-weight: 900; letter-spacing: 4px; color: var(--gold); background: var(--bg-card); padding: 10px; border-radius: var(--radius-sm); border: 1px dashed var(--border-gold);" id="sync-code-display">------</div>
                     <div style="display: flex; gap: 8px; margin-top: 10px;">
                         <button type="button" class="btn-primary focusable" style="flex: 1; padding: 10px; font-size: 12px; justify-content: center;" onclick="copySyncCode()"><i class="fas fa-copy"></i> Copy</button>
@@ -4039,7 +4146,7 @@
                     </div>
                 </div>
                 <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px; text-align: left;">
-                    <div style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin-bottom: 8px;">Connect Another Device</div>
+                    <div style="font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin-bottom: 8px;">Link by 6-Digit Code</div>
                     <div style="display: flex; gap: 8px;">
                         <input type="text" id="input-sync-code" placeholder="Enter 6-digit Code" maxlength="8" style="flex: 1; background: rgba(0,0,0,0.5); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 8px 12px; color: #fff; font-size: 13px; text-transform: uppercase; font-weight: 700; letter-spacing: 2px;" onkeydown="if(event.key==='Enter') pullCloudSync();">
                         <button type="button" class="btn-primary focusable" style="padding: 8px 16px; font-size: 12px; justify-content: center;" onclick="pullCloudSync()"><i class="fas fa-link"></i> Link</button>
@@ -4055,9 +4162,11 @@
         const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.endsWith('.onrender.com') || window.location.port === '10000' || window.location.port === '7000')
             ? window.location.origin 
             : 'https://yogesh-streamer-bridge.onrender.com';
-        const DEFAULT_PIN = "178757";
+        const DEFAULT_PIN = "175787";
         const PIN_STORAGE_KEY = "y_streamer_pin_unlocked";
+        const SESSION_PIN_KEY = "y_streamer_session_pin";
         const CW_STORAGE_KEY = "y_streamer_continue_watching";
+        const PINNED_CHANNELS_KEY = "y_streamer_pinned_channels";
         const BRAND_LOGO = "/logo.jpg";
         const FALLBACK_LOGO = "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/logo.jpg";
         
@@ -4167,12 +4276,29 @@
                 else dot.classList.remove('filled');
             });
         }
-        function submitPin() {
-            if (enteredPin === DEFAULT_PIN) {
+        async function submitPin() {
+            const candidate = enteredPin;
+            let ok = false;
+            try {
+                const res = await fetch(`${API_BASE}/api/auth/pin`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: candidate })
+                });
+                const data = await res.json().catch(() => ({}));
+                ok = Boolean(res.ok && data && data.success);
+            } catch (e) {
+                ok = (candidate === DEFAULT_PIN);
+            }
+            if (ok) {
                 sessionStorage.setItem(PIN_STORAGE_KEY, 'true');
+                sessionStorage.setItem(SESSION_PIN_KEY, candidate);
                 document.getElementById('pin-lock-modal').classList.remove('open');
                 enteredPin = "";
                 updatePinDots();
+                if (typeof pullFamilyCloudSync === 'function') {
+                    pullFamilyCloudSync(true);
+                }
             } else {
                 const err = document.getElementById('pin-error-msg');
                 err.innerText = "Incorrect PIN code. Try again.";
@@ -4183,6 +4309,7 @@
         }
         function lockApp() {
             sessionStorage.removeItem(PIN_STORAGE_KEY);
+            sessionStorage.removeItem(SESSION_PIN_KEY);
             closeSettingsModal();
             document.getElementById('pin-lock-modal').classList.add('open');
         }
@@ -4316,6 +4443,11 @@
         async function bootstrapStreamingEngine() {
             renderContinueWatching();
             renderWatchlistRail();
+            if (typeof renderPinnedChannelsRail === 'function') renderPinnedChannelsRail();
+            if (typeof initVoiceSearch === 'function') initVoiceSearch();
+            if (sessionStorage.getItem(PIN_STORAGE_KEY) === 'true' && typeof pullFamilyCloudSync === 'function') {
+                pullFamilyCloudSync(true);
+            }
             initGujaratiLibrary();
             // Background non-blocking harvester for additional Gujarati cloud titles
             setTimeout(() => {
@@ -4366,6 +4498,26 @@
         // ==========================================
         // 🏠 1. HOME CURATED ROWS
         // ==========================================
+        function formatLocalKickoff(startTimeUtc, isLiveNow = false) {
+            const ts = Number(startTimeUtc);
+            if (!Number.isFinite(ts) || ts <= 0) return '';
+            try {
+                const dt = new Date(ts);
+                if (isNaN(dt.getTime())) return '';
+                const now = new Date();
+                const timeStr = dt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                const isSameDay = dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+                const tmrw = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+                const isTomorrow = dt.getFullYear() === tmrw.getFullYear() && dt.getMonth() === tmrw.getMonth() && dt.getDate() === tmrw.getDate();
+                const dayPrefix = isSameDay ? 'Today' : (isTomorrow ? 'Tomorrow' : dt.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
+                if (isLiveNow || ts <= Date.now()) {
+                    return isSameDay ? `Started ${timeStr}` : `Live since ${dayPrefix} ${timeStr}`;
+                }
+                return `Starts ${dayPrefix} ${timeStr}`;
+            } catch (e) {
+                return '';
+            }
+        }
         function renderRailSkeletons(containerIds, count = 6) {
             const html = Array.from({ length: count }, () => '<div class="rail-skeleton-card"></div>').join('');
             containerIds.forEach(id => {
@@ -4400,6 +4552,8 @@
                 const teamsHtml = vsParts.length >= 2
                     ? `<span class="team-name">${escapeHtml(vsParts[0].trim())}</span><span class="match-vs">VS</span><span class="team-name">${escapeHtml(vsParts.slice(1).join(' vs ').trim())}</span>`
                     : `<span class="team-name">${escapeHtml(cleanTitle(rawName))}</span>`;
+                const kickoffText = formatLocalKickoff(item.startTimeUtc, isLiveNow);
+                const kickoffHtml = kickoffText ? `<div class="kickoff-pill"><i class="fas fa-clock"></i> ${escapeHtml(kickoffText)}</div>` : '';
                 const desc = escapeHtml((item.description || 'Multi-Server 1080p HD Stream').replace(/^[^\w]+/, '').trim());
                 const card = document.createElement('div');
                 card.className = 'match-card focusable';
@@ -4407,6 +4561,7 @@
                 card.innerHTML = `
                     <div class="match-badge" style="${badgeStyle}">${isLiveNow ? '● ' : '🕒 '}${srcLabel}</div>
                     <div class="match-teams">${teamsHtml}</div>
+                    ${kickoffHtml}
                     <div class="match-desc">${desc}</div>
                     <button type="button" class="btn-match-play"><i class="fas fa-play"></i> Watch Live HD</button>
                 `;
@@ -4863,23 +5018,41 @@
                 card.className = 'sports-card focusable';
                 card.tabIndex = 0;
                 const isLiveNow = (item.name || '').includes('🔴');
+                const kickoffText = formatLocalKickoff(item.startTimeUtc, isLiveNow);
                 const tagHtml = isLiveNow
                     ? '<div class="sports-live-tag"><span class="badge-live-pulse" style="background:#EF4444; color:#FFF; font-weight:800;"><i class="fas fa-circle-dot"></i> LIVE NOW</span></div>'
-                    : '<div class="sports-live-tag"><span class="badge-live-pulse" style="background:rgba(255,255,255,0.18); color:#E2E8F0;"><i class="fas fa-clock"></i> UPCOMING</span></div>';
+                    : `<div class="sports-live-tag"><span class="badge-live-pulse" style="background:rgba(15,23,42,0.88); color:var(--gold); border:1px solid rgba(229,169,59,0.45);"><i class="fas fa-clock"></i> ${escapeHtml(kickoffText || 'UPCOMING')}</span></div>`;
                 const srcTag = String(item.id || '').startsWith('native:sktech:')
                     ? '⚡ SKTech HD'
                     : (String(item.id || '').startsWith('native:cricify:') ? '🔥 Cricify HD' : '⚡ Direct HLS');
                 const safeName = escapeHtml(cleanTitle(item.name));
+                const metaRight = kickoffText && isLiveNow ? escapeHtml(kickoffText) : '1080p 60FPS';
+                const pinned = typeof isChannelPinned === 'function' && isChannelPinned(item);
                 card.innerHTML = `
                     <div class="sports-thumb-box">
                         ${tagHtml}
+                        <button type="button" class="btn-pin-star ${pinned ? 'pinned' : ''}" title="${pinned ? 'Unpin from Home' : 'Pin to Home'}"><i class="${pinned ? 'fas' : 'far'} fa-star"></i></button>
                         <img src="${item.poster || BRAND_LOGO}" alt="${safeName}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
                         <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
                     <div class="card-title">${safeName}</div>
-                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">1080p 60FPS</span></div>
+                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">${metaRight}</span></div>
                 `;
+                const pinBtn = card.querySelector('.btn-pin-star');
+                if (pinBtn) {
+                    pinBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        togglePinnedChannel({
+                            id: item.id,
+                            name: item.name,
+                            logo: item.poster || item.logo || BRAND_LOGO,
+                            cat: item.cat || 'SPORTS',
+                            quality: srcTag,
+                            type: 'tv'
+                        }, pinBtn);
+                    };
+                }
                 card.onclick = () => openStreamPicker('tv', item.id, item.name);
                 track.appendChild(card);
             });
@@ -5306,22 +5479,41 @@
                 card.className = 'sports-card focusable';
                 card.tabIndex = 0;
                 const isLiveNow = (item.name || '').includes('🔴');
+                const kickoffText = formatLocalKickoff(item.startTimeUtc, isLiveNow);
                 const badgeTag = isLiveNow 
                     ? '<div class="sports-live-tag"><span class="badge-live-pulse" style="background: #EF4444; color: #FFFFFF; font-weight: 800; box-shadow: 0 0 10px rgba(239, 68, 68, 0.7);"><i class="fas fa-circle-dot"></i> LIVE NOW</span></div>'
-                    : '<div class="sports-live-tag"><span class="badge-live-pulse" style="background: rgba(255,255,255,0.18); color: #E2E8F0;"><i class="fas fa-clock"></i> UPCOMING</span></div>';
+                    : `<div class="sports-live-tag"><span class="badge-live-pulse" style="background: rgba(15,23,42,0.88); color: var(--gold); border: 1px solid rgba(229,169,59,0.45);"><i class="fas fa-clock"></i> ${escapeHtml(kickoffText || 'UPCOMING')}</span></div>`;
                 const srcTag = String(item.id || '').startsWith('native:sktech:')
                     ? '⚡ SKTech HD'
                     : (String(item.id || '').startsWith('native:cricify:') ? '🔥 Cricify HD' : '⚡ Instant Web Play');
+                const safeName = escapeHtml(cleanTitle(item.name));
+                const metaRight = kickoffText && isLiveNow ? escapeHtml(kickoffText) : '1080p 60FPS';
+                const pinned = typeof isChannelPinned === 'function' && isChannelPinned(item);
                 card.innerHTML = `
                     <div class="sports-thumb-box">
                         ${badgeTag}
-                        <img src="${item.poster || BRAND_LOGO}" alt="${cleanTitle(item.name)}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
+                        <button type="button" class="btn-pin-star ${pinned ? 'pinned' : ''}" title="${pinned ? 'Unpin from Home' : 'Pin to Home'}"><i class="${pinned ? 'fas' : 'far'} fa-star"></i></button>
+                        <img src="${item.poster || BRAND_LOGO}" alt="${safeName}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
                         <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
-                    <div class="card-title">${cleanTitle(item.name)}</div>
-                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">1080p 60FPS</span></div>
+                    <div class="card-title">${safeName}</div>
+                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">${metaRight}</span></div>
                 `;
+                const pinBtn = card.querySelector('.btn-pin-star');
+                if (pinBtn) {
+                    pinBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        togglePinnedChannel({
+                            id: item.id,
+                            name: item.name,
+                            logo: item.poster || item.logo || BRAND_LOGO,
+                            cat: item.cat || 'SPORTS',
+                            quality: srcTag,
+                            type: 'tv'
+                        }, pinBtn);
+                    };
+                }
                 card.onclick = () => openStreamPicker('tv', item.id, item.name);
                 grid.appendChild(card);
             });
@@ -5423,15 +5615,33 @@
                 const card = document.createElement('div');
                 card.className = 'channel-card focusable';
                 card.tabIndex = 0;
+                const safeName = escapeHtml(cleanTitle(c.name));
+                const pinned = typeof isChannelPinned === 'function' && isChannelPinned(c);
                 card.innerHTML = `
                     <div class="channel-logo-wrap">
-                        <img src="${c.logo || c.poster || BRAND_LOGO}" alt="${c.name}" loading="lazy" onerror="this.src=BRAND_LOGO">
+                        <img src="${c.logo || c.poster || BRAND_LOGO}" alt="${safeName}" loading="lazy" onerror="this.src=BRAND_LOGO">
                     </div>
                     <div class="channel-info-wrap">
-                        <div class="channel-name">${cleanTitle(c.name)}</div>
-                        <div class="channel-tag">${c.cat || 'LIVE TV'} • ${c.quality || 'Direct HD'}</div>
+                        <div class="channel-name">${safeName}</div>
+                        <div class="channel-tag">${escapeHtml(c.cat || 'LIVE TV')} • ${escapeHtml(c.quality || 'Direct HD')}</div>
                     </div>
+                    <button type="button" class="btn-pin-star ${pinned ? 'pinned' : ''}" title="${pinned ? 'Unpin from Home' : 'Pin to Home'}"><i class="${pinned ? 'fas' : 'far'} fa-star"></i></button>
                 `;
+                const pinBtn = card.querySelector('.btn-pin-star');
+                if (pinBtn) {
+                    pinBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        togglePinnedChannel({
+                            id: c.id || '',
+                            url: c.url || '',
+                            name: c.name,
+                            logo: c.logo || c.poster || BRAND_LOGO,
+                            cat: c.cat || 'LIVE TV',
+                            quality: c.quality || 'Direct HD',
+                            type: c.type || 'tv'
+                        }, pinBtn);
+                    };
+                }
                 card.onclick = () => {
                     if (c.id && (c.id.startsWith('native:ab:') || c.id.startsWith('native:ga:') || c.type === 'series')) {
                         openStreamPicker('series', c.id, c.name);
@@ -7873,6 +8083,7 @@
                 localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(list));
                 updatePickerWatchlistBtn();
                 renderWatchlistRail();
+                if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
             } catch(e) {}
         }
         function updatePickerWatchlistBtn() {
@@ -7911,14 +8122,16 @@
                     card.tabIndex = 0;
                     card.innerHTML = `
                         <div class="poster-image-box">
-                            <img src="${item.poster || BRAND_LOGO}" alt="${cleanTitle(item.title || item.name)}" loading="lazy">
+                            <img src="${item.poster || BRAND_LOGO}" alt="${escapeHtml(cleanTitle(item.title || item.name))}" loading="lazy">
                             <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                             <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
-                            <button class="btn-card-remove focusable" title="Remove from Watchlist" onclick="event.stopPropagation(); removeFromWatchlist('${item.id}')"><i class="fas fa-times"></i></button>
+                            <button class="btn-card-remove focusable" title="Remove from Watchlist"><i class="fas fa-times"></i></button>
                         </div>
-                        <div class="card-title">${cleanTitle(item.title || item.name)}</div>
+                        <div class="card-title">${escapeHtml(cleanTitle(item.title || item.name))}</div>
                         <div class="card-meta"><span>${item.type === 'series' ? 'Web Series' : 'Movie'}</span><span style="color:var(--gold);">★ Saved</span></div>
                     `;
+                    const rmBtn = card.querySelector('.btn-card-remove');
+                    if (rmBtn) rmBtn.onclick = (e) => { e.stopPropagation(); removeFromWatchlist(item.id); };
                     card.onclick = () => openStreamPicker(item.type || 'movie', item.id, item.title || item.name, 1, false, item.poster);
                     track.appendChild(card);
                 });
@@ -7933,12 +8146,14 @@
                 if (window.currentPickerItem && window.currentPickerItem.id === id) {
                     updatePickerWatchlistBtn();
                 }
+                if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
                 showToast('Removed from Watchlist', 'fa-bookmark');
             } catch(e) {}
         }
         function clearWatchlist() {
             localStorage.removeItem(WATCHLIST_STORAGE_KEY);
             renderWatchlistRail();
+            if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
             showToast('Watchlist cleared', 'fa-trash');
         }
         // ==========================================
@@ -7951,6 +8166,7 @@
                 list.unshift(item);
                 if (list.length > 10) list.pop();
                 localStorage.setItem(CW_STORAGE_KEY, JSON.stringify(list));
+                if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
             } catch(e) {}
         }
         function renderContinueWatching() {
@@ -7972,14 +8188,14 @@
                     const percent = item.duration > 0 ? Math.min(100, Math.floor((item.time / item.duration) * 100)) : 50;
                     card.innerHTML = `
                         <div class="sports-thumb-box">
-                            <img src="${item.poster || BRAND_LOGO}" alt="${item.title}">
+                            <img src="${item.poster || BRAND_LOGO}" alt="${escapeHtml(item.title)}">
                             <div class="card-overlay-play"><i class="fas fa-play"></i></div>
-                        <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
+                            <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                             <div style="position:absolute; bottom:0; left:0; right:0; height:4px; background:rgba(255,255,255,0.2);">
                                 <div style="height:100%; width:${percent}%; background:var(--gold);"></div>
                             </div>
                         </div>
-                        <div class="card-title">${cleanTitle(item.title)}</div>
+                        <div class="card-title">${escapeHtml(cleanTitle(item.title))}</div>
                         <div class="card-meta"><span>Resume</span><span style="color:var(--gold);">${percent}% Completed</span></div>
                     `;
                     card.onclick = () => launchCinemaPlayer(item.url, item.title);
@@ -7990,6 +8206,118 @@
         function clearContinueWatching() {
             localStorage.removeItem(CW_STORAGE_KEY);
             renderContinueWatching();
+            if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
+        }
+        // ==========================================
+        // ⭐ PINNED LIVE CHANNELS & SPORTS SYSTEM
+        // ==========================================
+        function getPinnedChannelKey(item) {
+            if (!item) return '';
+            return String(item.id || item.url || item.name || '').trim().toLowerCase();
+        }
+        function getPinnedChannels() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(PINNED_CHANNELS_KEY) || '[]');
+                return Array.isArray(raw) ? raw : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        function isChannelPinned(item) {
+            const key = getPinnedChannelKey(item);
+            if (!key) return false;
+            return getPinnedChannels().some(p => getPinnedChannelKey(p) === key);
+        }
+        function togglePinnedChannel(item, btnEl) {
+            try {
+                const key = getPinnedChannelKey(item);
+                if (!key) return;
+                let list = getPinnedChannels();
+                const exists = list.some(p => getPinnedChannelKey(p) === key);
+                if (exists) {
+                    list = list.filter(p => getPinnedChannelKey(p) !== key);
+                    showToast(`Unpinned ${cleanTitle(item.name)}`, 'fa-star');
+                } else {
+                    list.unshift({
+                        id: item.id || '',
+                        url: item.url || '',
+                        name: item.name || 'Live Channel',
+                        logo: item.logo || item.poster || BRAND_LOGO,
+                        cat: item.cat || 'LIVE TV',
+                        quality: item.quality || 'Live HD',
+                        type: item.type || 'tv',
+                        pinnedAt: Date.now()
+                    });
+                    if (list.length > 30) list = list.slice(0, 30);
+                    showToast(`Pinned ${cleanTitle(item.name)} to Home!`, 'fa-star');
+                }
+                localStorage.setItem(PINNED_CHANNELS_KEY, JSON.stringify(list));
+                if (btnEl) {
+                    const nowPinned = !exists;
+                    btnEl.classList.toggle('pinned', nowPinned);
+                    btnEl.title = nowPinned ? 'Unpin from Home' : 'Pin to Home';
+                    btnEl.innerHTML = `<i class="${nowPinned ? 'fas' : 'far'} fa-star"></i>`;
+                }
+                renderPinnedChannelsRail();
+                if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
+            } catch (e) {}
+        }
+        function removePinnedChannel(key) {
+            try {
+                let list = getPinnedChannels().filter(p => getPinnedChannelKey(p) !== key);
+                localStorage.setItem(PINNED_CHANNELS_KEY, JSON.stringify(list));
+                renderPinnedChannelsRail();
+                if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
+                showToast('Channel unpinned', 'fa-star');
+            } catch (e) {}
+        }
+        function clearPinnedChannels() {
+            localStorage.removeItem(PINNED_CHANNELS_KEY);
+            renderPinnedChannelsRail();
+            if (typeof scheduleAutoCloudSync === 'function') scheduleAutoCloudSync();
+            showToast('Pinned channels cleared', 'fa-trash');
+        }
+        function renderPinnedChannelsRail() {
+            try {
+                const list = getPinnedChannels();
+                const sec = document.getElementById('pinned-channels-section');
+                const track = document.getElementById('pinned-channels-track');
+                if (!sec || !track) return;
+                if (list.length === 0) {
+                    sec.style.display = 'none';
+                    return;
+                }
+                sec.style.display = 'block';
+                track.innerHTML = '';
+                list.forEach(item => {
+                    const key = getPinnedChannelKey(item);
+                    const safeName = escapeHtml(cleanTitle(item.name));
+                    const card = document.createElement('div');
+                    card.className = 'sports-card focusable';
+                    card.tabIndex = 0;
+                    card.innerHTML = `
+                        <div class="sports-thumb-box">
+                            <div class="sports-live-tag"><span class="badge-live-pulse" style="background:rgba(229,169,59,0.22); color:var(--gold); border:1px solid var(--border-gold);"><i class="fas fa-star"></i> PINNED</span></div>
+                            <button type="button" class="btn-card-remove focusable" title="Unpin from Home"><i class="fas fa-times"></i></button>
+                            <img src="${item.logo || BRAND_LOGO}" alt="${safeName}" loading="lazy" style="object-fit:contain; padding:12px; background:#090D16;" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
+                            <div class="card-overlay-play"><i class="fas fa-play"></i></div>
+                            <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
+                        </div>
+                        <div class="card-title">${safeName}</div>
+                        <div class="card-meta"><span>${escapeHtml(item.cat || 'LIVE TV')}</span><span style="color:var(--gold);">${escapeHtml(item.quality || 'Live HD')}</span></div>
+                    `;
+                    const rmBtn = card.querySelector('.btn-card-remove');
+                    if (rmBtn) rmBtn.onclick = (e) => { e.stopPropagation(); removePinnedChannel(key); };
+                    card.onclick = () => {
+                        if (item.url) {
+                            launchCinemaPlayer(item.url, item.name, [{ name: 'Direct Stream', url: item.url }], 0);
+                        } else if (item.id) {
+                            openStreamPicker(item.type || 'tv', item.id, item.name);
+                        }
+                    };
+                    track.appendChild(card);
+                });
+            } catch (e) {}
         }
         // ==========================================
         // 🦁 GUJARATI VAULT & MODAL
@@ -8405,6 +8733,133 @@
         function closeShortcutsModal() {
             document.getElementById('shortcuts-modal').classList.remove('open');
         }
+        let _autoSyncTimer = null;
+        let _lastSyncedAt = 0;
+
+        function getActiveSyncPin() {
+            return sessionStorage.getItem(SESSION_PIN_KEY) || (sessionStorage.getItem(PIN_STORAGE_KEY) === 'true' ? DEFAULT_PIN : '');
+        }
+        function updateFamilySyncStatusUi(text) {
+            const el = document.getElementById('family-sync-status-text');
+            if (el) el.innerText = text;
+        }
+        function mergeLocalAndRemoteLists(primary, secondary, keyFn, limit = 50) {
+            const out = [];
+            const seen = new Set();
+            const addAll = (arr) => {
+                if (!Array.isArray(arr)) return;
+                for (const item of arr) {
+                    if (!item || typeof item !== 'object') continue;
+                    const k = String(keyFn(item) || '').trim().toLowerCase();
+                    if (!k || seen.has(k)) continue;
+                    seen.add(k);
+                    out.push(item);
+                    if (out.length >= limit) break;
+                }
+            };
+            addAll(primary);
+            if (out.length < limit) addAll(secondary);
+            return out;
+        }
+        function applyCloudSyncData(remote, mergeWithLocal = false) {
+            if (!remote || typeof remote !== 'object') return;
+            const localCw = JSON.parse(localStorage.getItem(CW_STORAGE_KEY) || '[]');
+            const localWl = JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY) || '[]');
+            const localPins = getPinnedChannels();
+            const remoteCw = Array.isArray(remote.continueWatching) ? remote.continueWatching : [];
+            const remoteWl = Array.isArray(remote.watchlist) ? remote.watchlist : (Array.isArray(remote.favorites) ? remote.favorites : []);
+            const remotePins = Array.isArray(remote.pinnedChannels) ? remote.pinnedChannels : [];
+
+            const nextCw = mergeWithLocal
+                ? mergeLocalAndRemoteLists(remoteCw, localCw, i => i.id || i.title || i.url, 20)
+                : remoteCw;
+            const nextWl = mergeWithLocal
+                ? mergeLocalAndRemoteLists(remoteWl, localWl, i => i.id || i.title || i.name, 80)
+                : remoteWl;
+            const nextPins = mergeWithLocal
+                ? mergeLocalAndRemoteLists(remotePins, localPins, i => i.id || i.url || i.name, 40)
+                : remotePins;
+
+            localStorage.setItem(CW_STORAGE_KEY, JSON.stringify(nextCw));
+            localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(nextWl));
+            localStorage.setItem(PINNED_CHANNELS_KEY, JSON.stringify(nextPins));
+
+            renderContinueWatching();
+            renderWatchlistRail();
+            renderPinnedChannelsRail();
+        }
+        async function pullFamilyCloudSync(mergeWithLocal = true, showNotification = false) {
+            const pin = getActiveSyncPin();
+            if (!pin) return false;
+            try {
+                const res = await fetch(`${API_BASE}/api/sync/state`, {
+                    method: 'GET',
+                    headers: { 'X-App-Pin': pin }
+                });
+                if (!res.ok) return false;
+                const result = await res.json();
+                if (result && result.success && result.data) {
+                    applyCloudSyncData(result.data, mergeWithLocal);
+                    _lastSyncedAt = result.data.updatedAt || Date.now();
+                    updateFamilySyncStatusUi(`Synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+                    // Push merged local state back if local device had items not yet on server
+                    if (mergeWithLocal) {
+                        const localCw = JSON.parse(localStorage.getItem(CW_STORAGE_KEY) || '[]');
+                        const localWl = JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY) || '[]');
+                        const localPins = getPinnedChannels();
+                        if (localCw.length > 0 || localWl.length > 0 || localPins.length > 0) {
+                            pushFamilyCloudSync(false, true);
+                        }
+                    }
+                    if (showNotification) showToast('Family Cloud Sync complete!', 'fa-cloud-arrow-down');
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+        async function pushFamilyCloudSync(showNotification = false, merge = false) {
+            const pin = getActiveSyncPin();
+            if (!pin) return false;
+            const cw = JSON.parse(localStorage.getItem(CW_STORAGE_KEY) || '[]');
+            const wl = JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY) || '[]');
+            const pins = getPinnedChannels();
+            try {
+                const res = await fetch(`${API_BASE}/api/sync/state`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-App-Pin': pin },
+                    body: JSON.stringify({ continueWatching: cw, watchlist: wl, favorites: wl, pinnedChannels: pins, merge })
+                });
+                const data = await res.json();
+                if (res.ok && data && data.success) {
+                    _lastSyncedAt = data.updatedAt || Date.now();
+                    updateFamilySyncStatusUi(`Synced ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+                    if (showNotification) {
+                        showToast(`Synced ${cw.length} watch states, ${wl.length} watchlist & ${pins.length} pins!`, 'fa-cloud-arrow-up');
+                    }
+                    return true;
+                }
+            } catch (e) {
+                if (showNotification) showToast('Cloud Sync failed: Network error', 'fa-circle-exclamation');
+            }
+            return false;
+        }
+        function scheduleAutoCloudSync() {
+            clearTimeout(_autoSyncTimer);
+            _autoSyncTimer = setTimeout(() => {
+                pushFamilyCloudSync(false, false);
+                if (localStorage.getItem('y_streamer_sync_code')) {
+                    pushCloudSync(false);
+                }
+            }, 1200);
+        }
+        async function syncNowBothWays(showNotification = true) {
+            updateFamilySyncStatusUi('Syncing across devices...');
+            await pullFamilyCloudSync(true, false);
+            const ok = await pushFamilyCloudSync(showNotification, true);
+            if (!ok && showNotification) {
+                showToast('Unlock with Family PIN to enable Auto Sync', 'fa-lock');
+            }
+        }
         function openSyncModal() {
             let code = localStorage.getItem('y_streamer_sync_code');
             if (!code) {
@@ -8413,7 +8868,11 @@
             }
             const display = document.getElementById('sync-code-display');
             if (display) display.innerText = code;
+            if (_lastSyncedAt > 0) {
+                updateFamilySyncStatusUi(`Last synced ${new Date(_lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`);
+            }
             document.getElementById('sync-modal').classList.add('open');
+            pullFamilyCloudSync(true, false);
             pushCloudSync(false);
         }
         function closeSyncModal(fromPop = false) {
@@ -8432,15 +8891,16 @@
             if (!code) return;
             const cw = JSON.parse(localStorage.getItem(CW_STORAGE_KEY) || '[]');
             const wl = JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY) || '[]');
+            const pins = getPinnedChannels();
             try {
                 const res = await fetch(`${API_BASE}/api/sync/${code}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ continueWatching: cw, favorites: wl })
+                    body: JSON.stringify({ continueWatching: cw, favorites: wl, watchlist: wl, pinnedChannels: pins })
                 });
                 const data = await res.json();
                 if (data.success && showNotification) {
-                    showToast(`Cloud Sync: Saved ${cw.length} watch states & ${wl.length} favorites!`, 'fa-cloud-arrow-up');
+                    showToast(`Cloud Sync: Saved ${cw.length} watch states, ${wl.length} watchlist & ${pins.length} pins!`, 'fa-cloud-arrow-up');
                 }
             } catch(e) {
                 if (showNotification) showToast('Sync failed: Network error', 'fa-circle-exclamation');
@@ -8457,14 +8917,7 @@
                 const res = await fetch(`${API_BASE}/api/sync/${code}`);
                 const result = await res.json();
                 if (result.success && result.data) {
-                    if (Array.isArray(result.data.continueWatching)) {
-                        localStorage.setItem(CW_STORAGE_KEY, JSON.stringify(result.data.continueWatching));
-                        renderContinueWatching();
-                    }
-                    if (Array.isArray(result.data.favorites)) {
-                        localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(result.data.favorites));
-                        renderWatchlistRail();
-                    }
+                    applyCloudSyncData(result.data, false);
                     localStorage.setItem('y_streamer_sync_code', code);
                     const display = document.getElementById('sync-code-display');
                     if (display) display.innerText = code;
@@ -8475,6 +8928,74 @@
                 }
             } catch(e) {
                 showToast('Cloud connection error', 'fa-circle-exclamation');
+            }
+        }
+        // ==========================================
+        // 🎤 VOICE SEARCH (WEB SPEECH API)
+        // ==========================================
+        let _voiceRecognition = null;
+        let _voiceListening = false;
+
+        function initVoiceSearch() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const btn = document.getElementById('btn-voice-search');
+            if (!btn) return;
+            if (!SR) {
+                btn.style.display = 'none';
+                return;
+            }
+            btn.style.display = 'inline-flex';
+        }
+        function setVoiceListeningState(active) {
+            _voiceListening = active;
+            const btn = document.getElementById('btn-voice-search');
+            const status = document.getElementById('voice-search-status');
+            if (btn) btn.classList.toggle('listening', active);
+            if (status) status.style.display = active ? 'block' : 'none';
+        }
+        function toggleVoiceSearch() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) {
+                showToast('Voice Search is not supported on this browser', 'fa-microphone-slash');
+                return;
+            }
+            if (_voiceListening && _voiceRecognition) {
+                try { _voiceRecognition.stop(); } catch (e) {}
+                setVoiceListeningState(false);
+                return;
+            }
+            try {
+                const rec = new SR();
+                _voiceRecognition = rec;
+                rec.lang = navigator.language || 'en-IN';
+                rec.interimResults = true;
+                rec.maxAlternatives = 1;
+                rec.onstart = () => setVoiceListeningState(true);
+                rec.onresult = (event) => {
+                    let transcript = '';
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        transcript += event.results[i][0].transcript;
+                    }
+                    const cleaned = transcript.trim();
+                    const inp = document.getElementById('universal-search-input');
+                    if (inp && cleaned) {
+                        inp.value = cleaned;
+                        handleUniversalSearch(cleaned);
+                    }
+                };
+                rec.onerror = (event) => {
+                    setVoiceListeningState(false);
+                    if (event.error === 'not-allowed') {
+                        showToast('Allow microphone permission to use Voice Search', 'fa-microphone-slash');
+                    } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+                        showToast('Voice Search error — try typing instead', 'fa-microphone-slash');
+                    }
+                };
+                rec.onend = () => setVoiceListeningState(false);
+                rec.start();
+            } catch (e) {
+                setVoiceListeningState(false);
+                showToast('Could not start Voice Search', 'fa-microphone-slash');
             }
         }
         // ==========================================

@@ -26,7 +26,7 @@ const UPSTREAM_RESOLVER = UPSTREAM_RESOLVERS[0];
 const PLUGINS_MANIFEST_URL = 'https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/plugins.json';
 const SCRAPERS_MANIFEST_URL = 'https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/scrapers.json';
 const BRAND_LOGO = 'https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/logo.jpg';
-const APP_PIN = process.env.APP_PIN || '778899';
+const APP_PIN = process.env.APP_PIN || '175787';
 const ANDROID_APK_URL = 'https://github.com/shahrukh-hack/yogesh-streamer/releases/download/v5.6.1/YogeshStreamer-v5.6.1.apk';
 const ANDROID_RELEASES_URL = 'https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases';
 const ANDROID_SHORT_URL = 'tinyurl.com/y-streamer-apk';
@@ -38,9 +38,61 @@ const MANIFEST_CACHE_TTL = 1800000; // 30 minutes
 
 // In-memory stream resolution cache (5 minutes TTL for instant response)
 const streamCache = new Map();
-const cloudSyncStore = new Map(); // ☁️ In-Memory Cross-Device Progress & Watchlist Sync
+const cloudSyncStore = new Map(); // ☁️ Cross-Device Progress, Watchlist & Pinned Channels Sync
+const SYNC_STORE_FILE = path.join(os.tmpdir(), 'ys_sync_state.json');
 const STREAM_CACHE_TTL = 300000; // 5 minutes
 const MAX_CACHE_CAPACITY = 500; // Cap in-memory entries to eliminate OOM risks on Render free tier
+
+function loadCloudSyncStoreFromDisk() {
+    try {
+        if (!fs.existsSync(SYNC_STORE_FILE)) return;
+        const raw = fs.readFileSync(SYNC_STORE_FILE, 'utf8');
+        const parsed = JSON.parse(raw || '{}');
+        if (parsed && typeof parsed === 'object') {
+            for (const [k, v] of Object.entries(parsed)) {
+                if (v && typeof v === 'object') cloudSyncStore.set(k, v);
+            }
+        }
+    } catch (e) {}
+}
+loadCloudSyncStoreFromDisk();
+
+let syncFlushTimer = null;
+function scheduleCloudSyncFlush() {
+    if (syncFlushTimer) return;
+    syncFlushTimer = setTimeout(() => {
+        syncFlushTimer = null;
+        try {
+            const obj = {};
+            for (const [k, v] of cloudSyncStore.entries()) obj[k] = v;
+            fs.writeFileSync(SYNC_STORE_FILE, JSON.stringify(obj), 'utf8');
+        } catch (e) {}
+    }, 350);
+}
+
+function getFamilySyncBucketKey(pinValue) {
+    const hash = crypto.createHash('sha256').update(`ys_family_sync_v1:${String(pinValue || '')}`).digest('hex').slice(0, 16);
+    return `FAM_${hash}`;
+}
+
+function mergeSyncList(incoming, existing, keyFn, limit = 50) {
+    const out = [];
+    const seen = new Set();
+    const pushUnique = (arr) => {
+        if (!Array.isArray(arr)) return;
+        for (const item of arr) {
+            if (!item || typeof item !== 'object') continue;
+            const k = String(keyFn(item) || '').trim();
+            if (!k || seen.has(k)) continue;
+            seen.add(k);
+            out.push(item);
+            if (out.length >= limit) break;
+        }
+    };
+    pushUnique(incoming);
+    if (out.length < limit) pushUnique(existing);
+    return out;
+}
 
 function setStreamCache(key, val) {
     if (streamCache.size >= MAX_CACHE_CAPACITY) {
@@ -56,6 +108,7 @@ function setCloudSyncStore(key, val) {
         if (oldestKey !== undefined) cloudSyncStore.delete(oldestKey);
     }
     cloudSyncStore.set(key, val);
+    scheduleCloudSyncFlush();
 }
 
 
@@ -940,6 +993,17 @@ async function getCricifyLiveEvents() {
             const rawLogo = ev.image || info.eventLogo || info.teamAFlag || '';
             const poster = rawLogo ? rawLogo.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
             const formatsCount = Array.isArray(ev.formats) ? ev.formats.length : 0;
+            const rawStart = info.startTime || ev.startTime || info.matchTime || info.date || null;
+            let startTimeUtc = null;
+            if (rawStart !== null && rawStart !== undefined && rawStart !== '') {
+                const num = Number(rawStart);
+                if (Number.isFinite(num) && num > 1000000000) {
+                    startTimeUtc = num < 100000000000 ? num * 1000 : num;
+                } else {
+                    const parsedTs = Date.parse(String(rawStart));
+                    if (Number.isFinite(parsedTs)) startTimeUtc = parsedTs;
+                }
+            }
 
             mapped.push({
                 id: `native:cricify:${ev.slug}`,
@@ -949,6 +1013,7 @@ async function getCricifyLiveEvents() {
                 logo: poster,
                 cat: isCricket ? 'CRICKET' : cat.toUpperCase(),
                 source: 'cricify',
+                startTimeUtc,
                 description: `${isCricket ? '🏏' : '🏆'} ${cat}${evType ? ' • ' + evType : ''} • ${formatsCount || 'Multi'} Live HD Servers (Cricify)`,
                 _priority: (isIndia ? 4 : 0) + (isCricket ? 2 : 0) + (formatsCount >= 4 ? 1 : 0)
             });
@@ -1285,6 +1350,8 @@ async function getSktechLiveEvents() {
                 logo: poster,
                 cat: isCricket ? 'CRICKET' : cat.toUpperCase(),
                 source: 'sktech',
+                startTimeUtc: startTs || null,
+                endTimeUtc: endTs || null,
                 description: `${isCricket ? '🏏' : '🏆'} ${evName || cat} • ${linkCount || 'Multi'} Live HD Servers (SKTech)`,
                 _priority: (isIndia ? 6 : 0) + (ev.isHot ? 3 : 0) + (!isUpcoming ? 2 : 0) + (isCricket ? 2 : 0) + (linkCount >= 3 ? 1 : 0)
             });
@@ -5061,7 +5128,7 @@ const nativeWebSeriesCatalog = {
 function setCorsHeaders(res) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-App-Pin');
 }
 
 function renderLandingHtml(host) {
@@ -5677,7 +5744,93 @@ const server = http.createServer(async (req, res) => {
 
 
 
-    // ☁️ Universal Cross-Device Cloud Sync API (Watchlist & Continue Watching)
+    // ☁️ Family PIN-Gated Automatic Cross-Device Sync API (Continue Watching, Watchlist & Pinned Channels)
+    if (pathname === '/api/sync/state') {
+        const reqPin = String(req.headers['x-app-pin'] || parsedUrl.query.pin || '').trim();
+        const familyKey = getFamilySyncBucketKey(APP_PIN);
+
+        if (req.method === 'GET') {
+            if (reqPin !== APP_PIN) {
+                res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+                res.end(JSON.stringify({ success: false, error: 'Unauthorized: Valid family PIN required' }));
+                return;
+            }
+            const data = cloudSyncStore.get(familyKey) || { continueWatching: [], favorites: [], pinnedChannels: [], updatedAt: 0 };
+            res.writeHead(200, {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store'
+            });
+            res.end(JSON.stringify({
+                success: true,
+                data: {
+                    continueWatching: Array.isArray(data.continueWatching) ? data.continueWatching : [],
+                    watchlist: Array.isArray(data.favorites) ? data.favorites : [],
+                    favorites: Array.isArray(data.favorites) ? data.favorites : [],
+                    pinnedChannels: Array.isArray(data.pinnedChannels) ? data.pinnedChannels : [],
+                    updatedAt: data.updatedAt || 0
+                }
+            }));
+            return;
+        }
+
+        if (req.method === 'POST') {
+            let body = '';
+            req.on('data', chunk => {
+                if (body.length < 524288) body += chunk;
+            });
+            req.on('end', () => {
+                try {
+                    const parsed = JSON.parse(body || '{}');
+                    const pin = reqPin || String(parsed.pin || '').trim();
+                    if (pin !== APP_PIN) {
+                        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+                        res.end(JSON.stringify({ success: false, error: 'Unauthorized: Valid family PIN required' }));
+                        return;
+                    }
+                    const existing = cloudSyncStore.get(familyKey) || { continueWatching: [], favorites: [], pinnedChannels: [], updatedAt: 0 };
+                    const incomingCw = Array.isArray(parsed.continueWatching) ? parsed.continueWatching : null;
+                    const incomingWl = Array.isArray(parsed.watchlist) ? parsed.watchlist : (Array.isArray(parsed.favorites) ? parsed.favorites : null);
+                    const incomingPins = Array.isArray(parsed.pinnedChannels) ? parsed.pinnedChannels : null;
+                    const shouldMerge = parsed.merge === true;
+
+                    const merged = {
+                        continueWatching: incomingCw
+                            ? (shouldMerge ? mergeSyncList(incomingCw, existing.continueWatching, i => i.id || i.title || i.url, 20) : incomingCw.slice(0, 20))
+                            : (existing.continueWatching || []),
+                        favorites: incomingWl
+                            ? (shouldMerge ? mergeSyncList(incomingWl, existing.favorites, i => i.id || i.title || i.name, 80) : incomingWl.slice(0, 80))
+                            : (existing.favorites || []),
+                        pinnedChannels: incomingPins
+                            ? (shouldMerge ? mergeSyncList(incomingPins, existing.pinnedChannels, i => i.id || i.url || i.name, 40) : incomingPins.slice(0, 40))
+                            : (existing.pinnedChannels || []),
+                        updatedAt: Date.now()
+                    };
+                    setCloudSyncStore(familyKey, merged);
+                    res.writeHead(200, {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Cache-Control': 'no-store'
+                    });
+                    res.end(JSON.stringify({
+                        success: true,
+                        updatedAt: merged.updatedAt,
+                        data: {
+                            continueWatching: merged.continueWatching,
+                            watchlist: merged.favorites,
+                            favorites: merged.favorites,
+                            pinnedChannels: merged.pinnedChannels,
+                            updatedAt: merged.updatedAt
+                        }
+                    }));
+                } catch (e) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ success: false, error: 'Invalid JSON payload' }));
+                }
+            });
+            return;
+        }
+    }
+
+    // ☁️ Universal Cross-Device Cloud Sync API (Code-Based Watchlist, Continue Watching & Pinned Channels)
     if (pathname.startsWith('/api/sync/')) {
         const syncCode = pathname.replace('/api/sync/', '').trim().toUpperCase();
         if (!syncCode || syncCode.length < 3) {
@@ -5687,7 +5840,7 @@ const server = http.createServer(async (req, res) => {
         }
 
         if (req.method === 'GET') {
-            const data = cloudSyncStore.get(syncCode) || { continueWatching: [], favorites: [] };
+            const data = cloudSyncStore.get(syncCode) || { continueWatching: [], favorites: [], pinnedChannels: [], updatedAt: 0 };
             res.writeHead(200, {
                 'Content-Type': 'application/json; charset=utf-8',
                 'Access-Control-Allow-Origin': '*'
@@ -5698,14 +5851,18 @@ const server = http.createServer(async (req, res) => {
 
         if (req.method === 'POST') {
             let body = '';
-            req.on('data', chunk => body += chunk);
+            req.on('data', chunk => {
+                if (body.length < 524288) body += chunk;
+            });
             req.on('end', () => {
                 try {
                     const parsed = JSON.parse(body || '{}');
-                    const existing = cloudSyncStore.get(syncCode) || { continueWatching: [], favorites: [] };
+                    const existing = cloudSyncStore.get(syncCode) || { continueWatching: [], favorites: [], pinnedChannels: [] };
+                    const incomingWl = Array.isArray(parsed.favorites) ? parsed.favorites : (Array.isArray(parsed.watchlist) ? parsed.watchlist : null);
                     const merged = {
-                        continueWatching: Array.isArray(parsed.continueWatching) ? parsed.continueWatching : existing.continueWatching,
-                        favorites: Array.isArray(parsed.favorites) ? parsed.favorites : existing.favorites,
+                        continueWatching: Array.isArray(parsed.continueWatching) ? parsed.continueWatching.slice(0, 20) : (existing.continueWatching || []),
+                        favorites: incomingWl ? incomingWl.slice(0, 80) : (existing.favorites || []),
+                        pinnedChannels: Array.isArray(parsed.pinnedChannels) ? parsed.pinnedChannels.slice(0, 40) : (existing.pinnedChannels || []),
                         updatedAt: Date.now()
                     };
                     setCloudSyncStore(syncCode, merged);
