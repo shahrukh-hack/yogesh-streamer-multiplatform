@@ -5678,6 +5678,10 @@
         window.episodeStreamCache = window.episodeStreamCache || {};
         let activeSeriesModalState = null;
 
+        function hasNativeAndroidExoPlayer() {
+            return Boolean(window.AndroidBridge && typeof window.AndroidBridge.playInExoPlayer === 'function');
+        }
+
         function isIosBrowserWithoutDash() {
             const ua = navigator.userAgent || '';
             const isIOS = /iPhone|iPod|iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -5692,6 +5696,16 @@
             const isMpdDash = u.includes('.mpd') || Boolean(s && s.mpdUrl);
             const hasRelayableClearkey = Boolean(s && s.clearkey) && !(s && s.behaviorHints && s.behaviorHints.notWebReady);
             const iosNoDash = isIosBrowserWithoutDash();
+
+            // Native Android APK (Media3 ExoPlayer): hardware decoding + multi-key ClearKey + Cookie/Referer support!
+            if (hasNativeAndroidExoPlayer() && (isMpdDash || u.includes('.m3u8') || u.includes('.mp4') || u.includes('.mkv'))) {
+                return {
+                    tier: 1,
+                    isWeb: true,
+                    badgeHtml: '<span class="badge-format-web"><i class="fab fa-android"></i> Native ExoPlayer HD (Zero Buffer)</span>',
+                    playBtnTitle: 'Play in Hardware-Accelerated Native ExoPlayer'
+                };
+            }
 
             // iPhone / iOS Safari: ClearKey DASH streams without cookie-locks are auto-relayed to native Apple HLS (.m3u8)!
             if (iosNoDash && isMpdDash && !u.includes('.m3u8')) {
@@ -6596,6 +6610,31 @@
                 url = getPlayableStreamUrl(url);
             }
             currentPlayingUrl = url;
+            // 🤖 Native Android / Android TV / FireStick APK: launch hardware-accelerated Media3 ExoPlayer with ClearKey, Cookies & Auto-Failover!
+            const isYtLink = url.includes('youtube.com') || url.includes('youtu.be') || url.startsWith('yt:');
+            const isAudioOnlyStream = /\.(mp3|m4a|aac|ogg|wav)(\?|$)/i.test(url) || url.includes('icecast') || url.includes('radio.mp3') || url.includes('/api/yogtube/audio') || (title || '').includes('🎧') || (title || '').includes('📻');
+            if (hasNativeAndroidExoPlayer() && !isYtLink && !isAudioOnlyStream && url.startsWith('http')) {
+                try {
+                    const sourceList = (Array.isArray(activeStreamList) && activeStreamList.length > 0)
+                        ? activeStreamList.map((st) => ({
+                            name: st.name || st.title || 'Live HD',
+                            url: (st.mpdUrl || getPlayableStreamUrl(st) || st.url || ''),
+                            clearkey: st.clearkey || '',
+                            headers: st.headers || {}
+                        })).filter(x => x.url && x.url.startsWith('http'))
+                        : [{ name: cleanTitle(title), url, clearkey: '', headers: {} }];
+                    const startIdx = Math.max(0, Math.min(activeStreamIndex || 0, sourceList.length - 1));
+                    const payload = JSON.stringify({
+                        title: cleanTitle(title),
+                        startIndex: startIdx,
+                        streams: sourceList
+                    });
+                    window.AndroidBridge.playInExoPlayer(payload);
+                    return;
+                } catch (e) {
+                    console.warn('AndroidBridge ExoPlayer handoff failed, falling back to WebView player:', e);
+                }
+            }
             // Reset Up Next countdown
             upNextDismissedForCurrentEp = false;
             if (upNextCountdownTimer) {
@@ -6897,6 +6936,32 @@
                     shaka.polyfill.installAll();
                     let directMpd = mpdMatch ? decodeURIComponent(mpdMatch[1]) : ((activeStream && activeStream.mpdUrl) ? activeStream.mpdUrl : url);
                     currentShakaPlayer = new shaka.Player(video);
+                    const shakaConfig = {
+                        streaming: {
+                            bufferingGoal: 20,
+                            rebufferingGoal: 2,
+                            bufferBehind: 20,
+                            stallEnabled: true,
+                            stallThreshold: 1,
+                            stallSkip: 0.1,
+                            ignoreTextStreamFailures: true,
+                            inaccurateManifestTolerance: 0.3,
+                            retryParameters: {
+                                maxAttempts: 4,
+                                baseDelay: 500,
+                                backoffFactor: 1.5,
+                                fuzzFactor: 0.3,
+                                timeout: 12000
+                            }
+                        },
+                        abr: {
+                            enabled: true,
+                            defaultBandwidthEstimate: 2200000,
+                            switchInterval: 4,
+                            bandwidthUpgradeTarget: 0.82,
+                            bandwidthDowngradeTarget: 0.92
+                        }
+                    };
                     if (activeClearkey) {
                         const clearKeyMap = {};
                         for (const pair of String(activeClearkey).split(',')) {
@@ -6906,17 +6971,13 @@
                             }
                         }
                         if (Object.keys(clearKeyMap).length > 0) {
-                            currentShakaPlayer.configure({
-                                drm: {
-                                    clearKeys: clearKeyMap
-                                },
-                                streaming: {
-                                    bufferingGoal: 10,
-                                    rebufferingGoal: 2
-                                }
-                            });
+                            shakaConfig.drm = { clearKeys: clearKeyMap };
                         }
                     }
+                    currentShakaPlayer.configure(shakaConfig);
+                    currentShakaPlayer.addEventListener('adaptation', () => {
+                        updateShakaQualityLabel();
+                    });
                     currentShakaPlayer.addEventListener('error', (e) => {
                         console.warn('Shaka Player DRM error:', e);
                         if (activeStreamList.length > 1 && activeStreamIndex < activeStreamList.length - 1) {
@@ -6926,6 +6987,7 @@
                     currentShakaPlayer.load(directMpd).then(() => {
                         applyResume();
                         video.play().catch(() => {});
+                        setupPlayerTrackControls();
                     }).catch(err => {
                         console.warn('Shaka load error, trying next server:', err);
                         tryNextStreamServer();
@@ -6948,17 +7010,27 @@
             if (!preferNativeAppleHls && Hls.isSupported() && !isDirectFile && (url.includes('.m3u8') || url.includes('/proxy/stream/playlist') || !isDirectFile)) {
                 currentHlsEngine = new Hls({
                     enableWorker: true,
-                    lowLatencyMode: true,
+                    lowLatencyMode: false,
+                    liveSyncDurationCount: 3,
+                    liveMaxLatencyDurationCount: 6,
+                    liveDurationInfinity: true,
                     backBufferLength: 30,
-                    maxBufferLength: 30,
+                    maxBufferLength: 35,
                     maxMaxBufferLength: 60,
                     maxBufferSize: 60 * 1000 * 1000,
+                    maxBufferHole: 0.5,
+                    maxStarvationDelay: 2,
+                    capLevelToPlayerSize: true,
+                    abrEwmaDefaultEstimate: 1800000,
                     startFragPrefetch: true,
-                    nudgeOffset: 0.1,
-                    nudgeMaxRetry: 5,
+                    nudgeOffset: 0.15,
+                    nudgeMaxRetry: 6,
                     manifestLoadingTimeOut: 12000,
+                    manifestLoadingMaxRetry: 3,
                     levelLoadingTimeOut: 12000,
-                    fragLoadingTimeOut: 20000
+                    levelLoadingMaxRetry: 3,
+                    fragLoadingTimeOut: 20000,
+                    fragLoadingMaxRetry: 4
                 });
                 let hlsNetworkRetries = 0;
                 let hlsMediaRetries = 0;
@@ -7169,19 +7241,50 @@
                 showToast('No alternative mirror servers available for this stream', 'fa-server');
             }
         }
+        function getShakaVideoVariants() {
+            if (!currentShakaPlayer || typeof currentShakaPlayer.getVariantTracks !== 'function') return [];
+            const tracks = currentShakaPlayer.getVariantTracks() || [];
+            const byHeight = new Map();
+            tracks.forEach((t) => {
+                const h = t.height || Math.round((t.bandwidth || 0) / 1000);
+                if (!h) return;
+                const existing = byHeight.get(h);
+                if (!existing || (t.bandwidth || 0) > (existing.bandwidth || 0)) {
+                    byHeight.set(h, t);
+                }
+            });
+            return Array.from(byHeight.values()).sort((a, b) => (a.height || a.bandwidth || 0) - (b.height || b.bandwidth || 0));
+        }
+        function updateShakaQualityLabel() {
+            const qLabel = document.getElementById('player-quality-label');
+            if (!qLabel || !currentShakaPlayer) return;
+            try {
+                const abrEnabled = currentShakaPlayer.getConfiguration()?.abr?.enabled !== false;
+                const active = (currentShakaPlayer.getVariantTracks() || []).find(t => t.active);
+                const h = active && active.height ? `${active.height}p` : '';
+                qLabel.innerText = abrEnabled ? (h ? `Auto (${h})` : 'Auto') : (h || 'Locked');
+            } catch (e) {}
+        }
         function setupPlayerTrackControls() {
             const qBtn = document.getElementById('btn-player-quality');
             const aBtn = document.getElementById('btn-player-audio');
             const qLabel = document.getElementById('player-quality-label');
             if (currentHlsEngine) {
-                // Quality levels
                 if (currentHlsEngine.levels && currentHlsEngine.levels.length > 1) {
                     if (qBtn) qBtn.style.display = 'inline-flex';
                     if (qLabel) qLabel.innerText = 'Auto';
                 } else {
                     if (qBtn) qBtn.style.display = 'none';
                 }
-                // Audio tracks
+                updateAudioTrackButton();
+            } else if (currentShakaPlayer) {
+                const variants = getShakaVideoVariants();
+                if (variants.length > 1) {
+                    if (qBtn) qBtn.style.display = 'inline-flex';
+                    updateShakaQualityLabel();
+                } else {
+                    if (qBtn) qBtn.style.display = 'none';
+                }
                 updateAudioTrackButton();
             } else {
                 if (qBtn) qBtn.style.display = 'none';
@@ -7197,6 +7300,15 @@
                 const curr = currentHlsEngine.audioTracks[currentHlsEngine.audioTrack];
                 const lang = curr ? (curr.name || curr.lang || `Track ${currentHlsEngine.audioTrack + 1}`) : 'Audio';
                 if (aLabel) aLabel.innerText = lang;
+            } else if (currentShakaPlayer && typeof currentShakaPlayer.getAudioLanguages === 'function') {
+                const langs = (currentShakaPlayer.getAudioLanguages() || []).filter(Boolean);
+                if (langs.length > 1) {
+                    aBtn.style.display = 'inline-flex';
+                    const active = (currentShakaPlayer.getVariantTracks() || []).find(t => t.active);
+                    if (aLabel) aLabel.innerText = (active && active.language ? active.language.toUpperCase() : langs[0].toUpperCase());
+                } else {
+                    aBtn.style.display = 'none';
+                }
             } else {
                 aBtn.style.display = 'none';
             }
@@ -7279,6 +7391,35 @@
         }
         function cycleQualityLevel() {
             const label = document.getElementById('player-quality-label');
+            if (currentShakaPlayer) {
+                const variants = getShakaVideoVariants();
+                if (variants.length <= 1) {
+                    showToast('Source Quality (Direct Master Feed)', 'fa-sliders');
+                    return;
+                }
+                const abrEnabled = currentShakaPlayer.getConfiguration()?.abr?.enabled !== false;
+                const active = (currentShakaPlayer.getVariantTracks() || []).find(t => t.active);
+                let nextIdx = -1;
+                if (abrEnabled) {
+                    nextIdx = 0; // Start from lowest smooth quality (e.g. 576p/480p)
+                } else {
+                    const currIdx = variants.findIndex(v => active && v.height === active.height);
+                    nextIdx = (currIdx >= 0 && currIdx + 1 < variants.length) ? currIdx + 1 : -1;
+                }
+                if (nextIdx === -1) {
+                    currentShakaPlayer.configure({ abr: { enabled: true } });
+                    updateShakaQualityLabel();
+                    showToast('Quality: Auto (Adaptive Bitrate)', 'fa-sliders');
+                } else {
+                    const chosen = variants[nextIdx];
+                    currentShakaPlayer.configure({ abr: { enabled: false } });
+                    currentShakaPlayer.selectVariantTrack(chosen, true);
+                    const text = chosen.height ? `${chosen.height}p` : `${Math.round((chosen.bandwidth || 0) / 1000)}k`;
+                    if (label) label.innerText = text;
+                    showToast(`Quality locked: ${text}`, 'fa-sliders');
+                }
+                return;
+            }
             if (!currentHlsEngine || !currentHlsEngine.levels || currentHlsEngine.levels.length <= 1) {
                 showToast('Source Quality (Direct Master Feed)', 'fa-sliders');
                 return;
@@ -7300,6 +7441,18 @@
             }
         }
         function toggleAudioTrack() {
+            if (currentShakaPlayer && typeof currentShakaPlayer.getAudioLanguages === 'function') {
+                const langs = (currentShakaPlayer.getAudioLanguages() || []).filter(Boolean);
+                if (langs.length > 1) {
+                    const active = (currentShakaPlayer.getVariantTracks() || []).find(t => t.active);
+                    const currIdx = active ? langs.indexOf(active.language) : 0;
+                    const nextLang = langs[(currIdx + 1) % langs.length];
+                    currentShakaPlayer.selectAudioLanguage(nextLang);
+                    updateAudioTrackButton();
+                    showToast(`Switched Audio: ${nextLang.toUpperCase()}`, 'fa-headphones');
+                    return;
+                }
+            }
             if (currentHlsEngine && currentHlsEngine.audioTracks && currentHlsEngine.audioTracks.length > 1) {
                 const nextTrack = (currentHlsEngine.audioTrack + 1) % currentHlsEngine.audioTracks.length;
                 currentHlsEngine.audioTrack = nextTrack;

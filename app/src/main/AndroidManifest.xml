@@ -44,6 +44,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ExoPlayerActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.YogeshStreamer" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.yogesh.streamer.fileprovider"

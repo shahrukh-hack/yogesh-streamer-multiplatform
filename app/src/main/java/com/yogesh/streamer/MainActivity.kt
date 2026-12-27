@@ -156,8 +156,9 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.0.0 (Android; LeanbackTV)"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.0 (Android; LeanbackTV)"
         }
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         webView.addJavascriptInterface(AndroidNativeBridge(this), "AndroidBridge")
 
@@ -258,8 +259,14 @@ class MainActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        webView.onResume()
         setImmersiveMode()
         if (!hasPlayedAudio) {
             hasPlayedAudio = true
@@ -274,6 +281,20 @@ class MainActivity : ComponentActivity() {
 
     inner class AndroidNativeBridge(private val context: Context) {
         @JavascriptInterface
+        fun playInExoPlayer(payloadJson: String) {
+            runOnUiThread {
+                try {
+                    val intent = Intent(context, ExoPlayerActivity::class.java).apply {
+                        putExtra(ExoPlayerActivity.EXTRA_PAYLOAD, payloadJson)
+                    }
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun openInExternalPlayer(streamUrl: String) {
             try {
                 val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -287,6 +308,6 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.0.0"
+        fun getAppVersion(): String = "2.2.0"
     }
 }

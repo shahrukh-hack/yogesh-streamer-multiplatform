@@ -8,6 +8,9 @@ const zlib = require('zlib');
 const os = require('os');
 const { spawn } = require('child_process');
 
+const KEEP_ALIVE_HTTP_AGENT = new http.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 15000 });
+const KEEP_ALIVE_HTTPS_AGENT = new https.Agent({ keepAlive: true, maxSockets: 64, keepAliveMsecs: 15000 });
+
 let FFMPEG_BIN = 'ffmpeg';
 try {
     const staticPath = require('ffmpeg-static');
@@ -811,6 +814,70 @@ function parseClearKeyPairs(rawApi, paramStr = '') {
     return pairs.join(',');
 }
 
+const liveStreamHealthCache = new Map();
+
+function probeStreamUrlHealth(targetUrl, extraHeaders = {}) {
+    return new Promise((resolve) => {
+        if (!targetUrl || !targetUrl.startsWith('http')) return resolve(false);
+        const now = Date.now();
+        const cached = liveStreamHealthCache.get(targetUrl);
+        if (cached && (now - cached.ts < 90000)) return resolve(cached.ok);
+
+        const done = (ok) => {
+            if (liveStreamHealthCache.size > 300) {
+                const firstK = liveStreamHealthCache.keys().next().value;
+                if (firstK) liveStreamHealthCache.delete(firstK);
+            }
+            liveStreamHealthCache.set(targetUrl, { ts: Date.now(), ok });
+            resolve(ok);
+        };
+
+        try {
+            const parsed = url.parse(targetUrl);
+            const client = parsed.protocol === 'https:' ? https : http;
+            const req = client.get(targetUrl, {
+                agent: client === https ? KEEP_ALIVE_HTTPS_AGENT : KEEP_ALIVE_HTTP_AGENT,
+                headers: {
+                    'User-Agent': extraHeaders['User-Agent'] || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': '*/*',
+                    ...(extraHeaders['Referer'] ? { 'Referer': extraHeaders['Referer'] } : {})
+                },
+                timeout: 1800
+            }, (res) => {
+                const ok = res.statusCode >= 200 && res.statusCode < 400;
+                res.destroy();
+                done(ok);
+            });
+            req.on('timeout', () => { req.destroy(); done(false); });
+            req.on('error', () => done(false));
+        } catch (e) {
+            done(false);
+        }
+    });
+}
+
+async function rankLiveStreamsByHealth(streams) {
+    if (!Array.isArray(streams) || streams.length <= 1) return streams;
+    // Probe up to 6 primary web-playable streams in parallel (~1.8s max) so live HTTP 200 servers always sit at #1
+    const probeTargets = streams.slice(0, 6);
+    await Promise.all(probeTargets.map(async (s) => {
+        if (!s || !s.isWebPlayable) return;
+        const probeUrl = s._rawProbeUrl || s.mpdUrl || s.url;
+        if (!probeUrl || probeUrl.includes('cdn.pishow.tv/ott/live/1161')) {
+            s._healthy = true;
+            return;
+        }
+        s._healthy = await probeStreamUrlHealth(probeUrl, s.headers || {});
+    }));
+    streams.sort((a, b) => {
+        const aDead = a._healthy === false ? 1 : 0;
+        const bDead = b._healthy === false ? 1 : 0;
+        if (aDead !== bDead) return aDead - bDead;
+        return (a._rank || 9) - (b._rank || 9);
+    });
+    return streams;
+}
+
 function decryptCricifyPayload(enc) {
     if (!enc || typeof enc !== 'string') return null;
     const cleaned = enc.trim();
@@ -984,8 +1051,14 @@ async function getCricifyEventStreams(slug, host = '') {
             const hasCookie = /cookie=/i.test(paramStr);
             const refM = paramStr.match(/referer=([^&]+)/i);
             const uaM = paramStr.match(/user-agent=([^&]+)/i);
+            const cookieM = paramStr.match(/cookie=([^&]+)/i);
             const ref = refM ? decodeURIComponent(refM[1]).trim() : '';
             const ua = uaM ? decodeURIComponent(uaM[1]).trim() : '';
+            const cookieVal = cookieM ? decodeURIComponent(cookieM[1]).trim() : '';
+            const streamHeaders = {};
+            if (ref) streamHeaders['Referer'] = ref;
+            if (ua) streamHeaders['User-Agent'] = ua;
+            if (cookieVal) streamHeaders['Cookie'] = cookieVal;
 
             const isMpd = cleanUrl.toLowerCase().includes('.mpd');
             const isM3u8 = cleanUrl.toLowerCase().includes('.m3u8');
@@ -1011,8 +1084,10 @@ async function getCricifyEventStreams(slug, host = '') {
                 url: finalUrl,
                 mpdUrl: isMpd ? cleanUrl : undefined,
                 clearkey: clearkey || undefined,
+                headers: Object.keys(streamHeaders).length > 0 ? streamHeaders : undefined,
                 isWebPlayable: isDirectCorsDash || (isM3u8 && !hasCookie),
                 behaviorHints: { notWebReady: hasCookie },
+                _rawProbeUrl: cleanUrl,
                 _rank: isDirectCorsDash ? 1 : (isM3u8 && !hasCookie ? 2 : 3)
             });
         }
@@ -1026,12 +1101,14 @@ async function getCricifyEventStreams(slug, host = '') {
                 url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
                 isWebPlayable: true,
                 behaviorHints: { notWebReady: false },
-                _rank: 2
+                _rawProbeUrl: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
+                _rank: 2.5
             });
         }
 
         streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));
-        const cleanStreams = streams.map(({ _rank, ...rest }) => rest);
+        await rankLiveStreamsByHealth(streams);
+        const cleanStreams = streams.map(({ _rank, _rawProbeUrl, _healthy, ...rest }) => rest);
         if (cleanStreams.length > 0) {
             if (cricifyStreamCache.size > 150) {
                 const firstK = cricifyStreamCache.keys().next().value;
@@ -1347,8 +1424,14 @@ async function getSktechStreams(rawId, host = '') {
             const hasCookie = /cookie=/i.test(paramStr);
             const refM = paramStr.match(/referer=([^&]+)/i);
             const uaM = paramStr.match(/user-agent=([^&]+)/i);
+            const cookieM = paramStr.match(/cookie=([^&]+)/i);
             const ref = (refM ? decodeURIComponent(refM[1]).trim() : '') || inferredRef;
             const ua = uaM ? decodeURIComponent(uaM[1]).trim() : '';
+            const cookieVal = cookieM ? decodeURIComponent(cookieM[1]).trim() : '';
+            const streamHeaders = {};
+            if (ref) streamHeaders['Referer'] = ref;
+            if (ua) streamHeaders['User-Agent'] = ua;
+            if (cookieVal) streamHeaders['Cookie'] = cookieVal;
 
             const isMpd = cleanUrl.toLowerCase().includes('.mpd');
             const isM3u8 = cleanUrl.toLowerCase().includes('.m3u8');
@@ -1374,8 +1457,10 @@ async function getSktechStreams(rawId, host = '') {
                 url: finalUrl,
                 mpdUrl: isMpd ? cleanUrl : undefined,
                 clearkey: clearkey || undefined,
+                headers: Object.keys(streamHeaders).length > 0 ? streamHeaders : undefined,
                 isWebPlayable: isDirectCorsDash || (isM3u8 && !hasCookie),
                 behaviorHints: { notWebReady: hasCookie },
+                _rawProbeUrl: cleanUrl,
                 _rank: isDirectCorsDash ? 1 : (isM3u8 && !hasCookie ? 2 : 3)
             });
         }
@@ -1390,12 +1475,14 @@ async function getSktechStreams(rawId, host = '') {
                 url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
                 isWebPlayable: true,
                 behaviorHints: { notWebReady: false },
-                _rank: 2
+                _rawProbeUrl: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
+                _rank: 2.5
             });
         }
 
         streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));
-        const cleanStreams = streams.map(({ _rank, ...rest }) => rest);
+        await rankLiveStreamsByHealth(streams);
+        const cleanStreams = streams.map(({ _rank, _rawProbeUrl, _healthy, ...rest }) => rest);
         if (cleanStreams.length > 0) {
             if (sktechStreamCache.size > 150) {
                 const firstK = sktechStreamCache.keys().next().value;
@@ -5666,6 +5753,7 @@ const server = http.createServer(async (req, res) => {
         const parsedUp = url.parse(targetSegUrl);
         const client = parsedUp.protocol === 'https:' ? https : http;
         const upReq = client.get(targetSegUrl, {
+            agent: client === https ? KEEP_ALIVE_HTTPS_AGENT : KEEP_ALIVE_HTTP_AGENT,
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
                 'Accept': '*/*'
@@ -5889,6 +5977,7 @@ const server = http.createServer(async (req, res) => {
             }
 
             const proxyReq = client.get(targetUrl, {
+                agent: client === https ? KEEP_ALIVE_HTTPS_AGENT : KEEP_ALIVE_HTTP_AGENT,
                 headers: proxyReqHeaders,
                 timeout: 20000
             }, (proxyRes) => {

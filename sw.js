@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yogesh-streamer-v2.5.0-pwa';
+const CACHE_NAME = 'yogesh-streamer-v2.6.0-pwa';
 const STATIC_ASSETS = [
     '/manifest.webmanifest',
     '/app',
