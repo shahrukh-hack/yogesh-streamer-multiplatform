@@ -5697,8 +5697,8 @@
             const hasRelayableClearkey = Boolean(s && s.clearkey) && !(s && s.behaviorHints && s.behaviorHints.notWebReady);
             const iosNoDash = isIosBrowserWithoutDash();
 
-            // Native Android APK (Media3 ExoPlayer): hardware decoding + multi-key ClearKey + Cookie/Referer support!
-            if (hasNativeAndroidExoPlayer() && (isMpdDash || u.includes('.m3u8') || u.includes('.mp4') || u.includes('.mkv'))) {
+            // Native Android APK (Media3 ExoPlayer): hardware decoding for ALL HTTP streams (HLS, DASH, MP4, 4K MKV, extensionless CDNs) — zero VLC needed!
+            if (hasNativeAndroidExoPlayer() && u.startsWith('http') && !u.includes('youtube.com') && !u.includes('youtu.be')) {
                 return {
                     tier: 1,
                     isWeb: true,
