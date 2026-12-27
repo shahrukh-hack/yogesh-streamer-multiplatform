@@ -3331,19 +3331,23 @@
                 <div class="source-select-wrap">
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Source Engine:</span>
                     <select id="sports-source-select" class="source-select focusable" tabindex="0" onchange="changeSportsSource(this.value)">
-                        <option value="ALL">🌐 All Live Sports & Cricket (Instant Web Play • 250+ Feeds)</option>
-                        <option value="cnc_SportzXLiveEvents_tv">⚡ SportzX Live & Cricket (83 Feeds • Instant Web Play)</option>
-                        <option value="cnc_PlayFyLiveEvents_tv">🌟 PlayFy Live Events (103 Feeds • SonyLIV & Willow)</option>
-                        <option value="cnc_PlayZTVLiveEvents_tv">🌟 PlayZTV Live Events (116 Feeds • Ten Sports & PTV)</option>
-                        <option value="cnc_LivXowLiveEvents_tv">🌟 LivXow Live Events (Multi-Feed HD)</option>
-                        <option value="cnc_SKTechLiveEvents_tv">🌟 SKTech Live Events (Regional Cricket & Football)</option>
-                        <option value="cnc_SportzXHighlights_tv">🎬 SportzX Highlights (WWE, Cricket & Matches)</option>
-                        <option value="cnc_PlayFyHighlights_tv">🎬 PlayFy Highlights & Replays</option>
+                        <option value="ALL">🌐 All Live Sports (Cricify + SKTech + 24/7 HD)</option>
+                        <option value="native_sktech_live_tv">⚡ SKTech Live Events (India, BBL, Cricket & Global)</option>
+                        <option value="native_cricify_live_tv">🏏 Cricify Live Events (Live Matches & Tournaments)</option>
+                        <option value="native_cricify_sports_tv">📺 Cricify 24/7 Sports (Star Sports, Willow, Astro, TNT, Sky)</option>
+                        <option value="native_sktech_sports_tv">🌟 SKTech Sports World (99+ 24/7 HD Sports Channels)</option>
+                        <option value="native_sktech_all_tv">⚡ All SKTech Feeds (Live Events + Sports World)</option>
+                        <option value="native_cricify_all_tv">🔥 All Cricify Feeds (Live Events + 24/7 Channels)</option>
                     </select>
                 </div>
             </div>
             <div class="chips-bar" id="sports-chips">
-                <button class="chip-pill active focusable" tabindex="0" onclick="filterSportsCategory('ALL', this)">All Matches</button>
+                <button class="chip-pill active focusable" tabindex="0" onclick="filterSportsCategory('ALL', this)">All Feeds</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterSportsCategory('CRICKET', this)">🏏 Cricket</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterSportsCategory('SKTECH', this)">⚡ SKTech</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterSportsCategory('CRICIFY', this)">🔥 Cricify</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterSportsCategory('FOOTBALL', this)">⚽ Football</button>
+                <button class="chip-pill focusable" tabindex="0" onclick="filterSportsCategory('COMBAT', this)">🥊 WWE / UFC</button>
             </div>
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px;">
                 <div class="search-inline-bar">
@@ -5110,7 +5114,7 @@
                     for (const u of eps) {
                         try {
                             const controller = new AbortController();
-                            const tId = setTimeout(() => controller.abort(), 6000);
+                            const tId = setTimeout(() => controller.abort(), 12000);
                             const r = await fetch(u, { signal: controller.signal });
                             clearTimeout(tId);
                             if (r.ok) {
@@ -5135,13 +5139,9 @@
                     seen.add(s.id);
                     return true;
                 });
-                // Prioritize actively broadcasting live matches (🔴) at the very top of the grid!
-                allLoadedSports.sort((a, b) => {
-                    const aLive = (a.name || '').includes('🔴') || (a.description || '').toLowerCase().includes('live');
-                    const bLive = (b.name || '').includes('🔴') || (b.description || '').toLowerCase().includes('live');
-                    if (aLive && !bLive) return -1;
-                    if (!aLive && bLive) return 1;
-                    return 0;
+                // Reset active chip to All Feeds when switching engine
+                document.querySelectorAll('#sports-chips .chip-pill').forEach((b, idx) => {
+                    b.classList.toggle('active', idx === 0);
                 });
                 const badge = document.getElementById('sports-count-badge');
                 if (badge) badge.innerText = `${allLoadedSports.length} Live Feeds`;
@@ -5165,6 +5165,9 @@
                 const badgeTag = isLiveNow 
                     ? '<div class="sports-live-tag"><span class="badge-live-pulse" style="background: #EF4444; color: #FFFFFF; font-weight: 800; box-shadow: 0 0 10px rgba(239, 68, 68, 0.7);"><i class="fas fa-circle-dot"></i> LIVE NOW</span></div>'
                     : '<div class="sports-live-tag"><span class="badge-live-pulse" style="background: rgba(255,255,255,0.18); color: #E2E8F0;"><i class="fas fa-clock"></i> UPCOMING</span></div>';
+                const srcTag = String(item.id || '').startsWith('native:sktech:')
+                    ? '⚡ SKTech HD'
+                    : (String(item.id || '').startsWith('native:cricify:') ? '🔥 Cricify HD' : '⚡ Instant Web Play');
                 card.innerHTML = `
                     <div class="sports-thumb-box">
                         ${badgeTag}
@@ -5173,7 +5176,7 @@
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
                     <div class="card-title">${cleanTitle(item.name)}</div>
-                    <div class="card-meta"><span>⚡ Instant Web Play</span><span style="color:var(--gold);">1080p 60FPS</span></div>
+                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">1080p 60FPS</span></div>
                 `;
                 card.onclick = () => openStreamPicker('tv', item.id, item.name);
                 grid.appendChild(card);
@@ -5204,20 +5207,24 @@
                 document.querySelectorAll('#sports-chips .chip-pill').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
             }
-            if (cat === 'ALL') {
-                renderSportsGrid(allLoadedSports);
-            } else {
-                const filtered = allLoadedSports.filter(s => {
-                    const txt = (s.name || '').toUpperCase();
-                    if (cat === 'CRICKET') return txt.includes('CRICKET') || txt.includes('T20') || txt.includes('IPL') || txt.includes('ODI');
-                    if (cat === 'FOOTBALL') return txt.includes('FOOTBALL') || txt.includes('SOCCER') || txt.includes('LEAGUE');
-                    if (cat === 'RACING') return txt.includes('F1') || txt.includes('MOTO') || txt.includes('RACING');
-                    if (cat === 'COMBAT') return txt.includes('WWE') || txt.includes('UFC') || txt.includes('BOXING');
+            let filtered = allLoadedSports;
+            if (cat !== 'ALL') {
+                filtered = allLoadedSports.filter(s => {
+                    const txt = `${s.name || ''} ${s.description || ''} ${s.cat || ''}`.toUpperCase();
+                    const id = String(s.id || '').toLowerCase();
+                    if (cat === 'SKTECH') return id.startsWith('native:sktech:') || s.source === 'sktech';
+                    if (cat === 'CRICIFY') return id.startsWith('native:cricify:') || s.source === 'cricify';
+                    if (cat === 'CRICKET') return s.cat === 'CRICKET' || /CRICKET|T20|IPL|ODI|TEST|BBL|BIG BASH|WILLOW|STAR SPORTS|ASTRO|FANCODE|DD SPORTS|PTV SPORTS|A SPORTS|TEN SPORTS|SONY SPORTS|INDIA|AUSTRALIA|ENGLAND|PAKISTAN|SRI LANKA|SOUTH AFRICA|NEW ZEALAND/.test(txt);
+                    if (cat === 'FOOTBALL') return /FOOTBALL|SOCCER|PREMIER|LALIGA|UEFA|CHAMPIONS|SERIE A|BUNDESLIGA|GOLAZO|BEIN|TNT|SKY SPORTS|DAZN/.test(txt);
+                    if (cat === 'RACING') return /F1|FORMULA|MOTO|RACING|RALLY/.test(txt);
+                    if (cat === 'COMBAT') return /WWE|UFC|BOXING|RAW|SMACKDOWN|MMA|COMBATE|STRONGMAN/.test(txt);
                     if (cat === 'HIGHLIGHTS') return txt.includes('HIGHLIGHT');
                     return true;
                 });
-                renderSportsGrid(filtered);
             }
+            renderSportsGrid(filtered);
+            const badge = document.getElementById('sports-count-badge');
+            if (badge) badge.innerText = cat === 'ALL' ? `${allLoadedSports.length} Live Feeds` : `${filtered.length} of ${allLoadedSports.length} Feeds`;
         }
         // ==========================================
         // 📡 5. DEDICATED LIVE TV CHANNELS
@@ -6891,13 +6898,17 @@
                     let directMpd = mpdMatch ? decodeURIComponent(mpdMatch[1]) : ((activeStream && activeStream.mpdUrl) ? activeStream.mpdUrl : url);
                     currentShakaPlayer = new shaka.Player(video);
                     if (activeClearkey) {
-                        const parts = activeClearkey.split(':');
-                        if (parts.length === 2) {
+                        const clearKeyMap = {};
+                        for (const pair of String(activeClearkey).split(',')) {
+                            const parts = pair.trim().split(':');
+                            if (parts.length === 2 && parts[0] && parts[1]) {
+                                clearKeyMap[parts[0].trim()] = parts[1].trim();
+                            }
+                        }
+                        if (Object.keys(clearKeyMap).length > 0) {
                             currentShakaPlayer.configure({
                                 drm: {
-                                    clearKeys: {
-                                        [parts[0]]: parts[1]
-                                    }
+                                    clearKeys: clearKeyMap
                                 },
                                 streaming: {
                                     bufferingGoal: 10,

@@ -775,7 +775,28 @@ let cachedCricifyBaseUrl = 'https://cfyksbdkh144.top';
 let lastCricifyBaseUrlFetch = 0;
 let cachedCricifyEvents = null;
 let lastCricifyEventsFetch = 0;
+let cachedCricifySports = null;
+let lastCricifySportsFetch = 0;
 const cricifyStreamCache = new Map();
+
+function parseClearKeyPairs(rawApi, paramStr = '') {
+    const pairs = [];
+    const pushIfValid = (raw) => {
+        if (!raw) return;
+        for (const chunk of String(raw).split(',')) {
+            const cleaned = chunk.trim();
+            if (/^[0-9a-f]{32}:[0-9a-f]{32}$/i.test(cleaned)) {
+                pairs.push(cleaned.toLowerCase());
+            }
+        }
+    };
+    pushIfValid(rawApi);
+    if (pairs.length === 0 && paramStr) {
+        const licM = String(paramStr).match(/drmLicense=([^&]+)/i);
+        if (licM) pushIfValid(decodeURIComponent(licM[1]));
+    }
+    return pairs.join(',');
+}
 
 function decryptCricifyPayload(enc) {
     if (!enc || typeof enc !== 'string') return null;
@@ -847,6 +868,7 @@ async function getCricifyLiveEvents() {
                 poster,
                 logo: poster,
                 cat: isCricket ? 'CRICKET' : cat.toUpperCase(),
+                source: 'cricify',
                 description: `${isCricket ? '🏏' : '🏆'} ${cat}${evType ? ' • ' + evType : ''} • ${formatsCount || 'Multi'} Live HD Servers (Cricify)`,
                 _priority: (isIndia ? 4 : 0) + (isCricket ? 2 : 0) + (formatsCount >= 4 ? 1 : 0)
             });
@@ -862,6 +884,59 @@ async function getCricifyLiveEvents() {
     } catch (e) {
         console.error('Cricify live events error:', e.message);
         return cachedCricifyEvents || [];
+    }
+}
+
+async function getCricifySportsChannels() {
+    const now = Date.now();
+    if (cachedCricifySports && (now - lastCricifySportsFetch < 300000)) { // 5 mins cache
+        return cachedCricifySports;
+    }
+    try {
+        const base = await getCricifyBaseUrl();
+        const enc = await fetchTextSimple(`${base}/categories/sports.txt`, 9000);
+        const decrypted = decryptCricifyPayload(enc);
+        if (!decrypted) return cachedCricifySports || [];
+        const parsed = JSON.parse(decrypted);
+        const rawList = Array.isArray(parsed) ? parsed : (parsed.channels || parsed.data || Object.values(parsed).flat());
+
+        const mapped = [];
+        const seenSlug = new Set();
+        for (const ch of rawList) {
+            if (!ch || !ch.slug || String(ch.publish) === '0') continue;
+            const slug = String(ch.slug).trim();
+            if (!slug || seenSlug.has(slug)) continue;
+            seenSlug.add(slug);
+            const rawTitle = String(ch.title || slug).trim();
+            const displayTitle = rawTitle.replace(/\s+/g, ' ').replace(/\b\w/g, m => m.toUpperCase());
+            const isTopCricket = /star sports|willow|astro cricket|fox cricket|sky cricket|sony sports|a sports|asports|ptv sports|ten sports|fancode|dd sports|\bt sports\b|tsports|cricbuz/i.test(`${rawTitle} ${slug}`);
+            const isMajorSports = /tnt|sky sports|bein|wwe|ufc|nba|formula|euro|premier|laliga|fox|nbc|cbs|tsn|super/i.test(`${rawTitle} ${slug}`);
+            const rawLogo = ch.image || '';
+            const poster = rawLogo ? rawLogo.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
+
+            mapped.push({
+                id: `native:cricify:${slug}`,
+                type: 'tv',
+                name: `🔴 LIVE: ${displayTitle}`,
+                poster,
+                logo: poster,
+                cat: isTopCricket ? 'CRICKET' : 'SPORTS',
+                source: 'cricify',
+                description: `${isTopCricket ? '🏏' : '📺'} 24/7 Live Sports Channel • Cricify HD`,
+                _priority: (isTopCricket ? 5 : 0) + (isMajorSports ? 2 : 0)
+            });
+        }
+
+        mapped.sort((a, b) => (b._priority || 0) - (a._priority || 0));
+        const cleanList = mapped.map(({ _priority, ...rest }) => rest);
+        if (cleanList.length > 0) {
+            cachedCricifySports = cleanList;
+            lastCricifySportsFetch = now;
+        }
+        return cleanList.length > 0 ? cleanList : (cachedCricifySports || []);
+    } catch (e) {
+        console.error('Cricify 24/7 sports channels error:', e.message);
+        return cachedCricifySports || [];
     }
 }
 
@@ -892,14 +967,7 @@ async function getCricifyEventStreams(slug, host = '') {
             if (cleanUrl.includes('tencent-cdn.tapmad.com')) continue; // 403 geo-blocked on cloud/mobile
             const paramStr = pipeIdx !== -1 ? rawLink.slice(pipeIdx + 1) : '';
 
-            let clearkey = '';
-            if (item.api && /^[0-9a-f]{32}:[0-9a-f]{32}$/i.test(String(item.api).trim())) {
-                clearkey = String(item.api).trim();
-            } else {
-                const licM = paramStr.match(/drmLicense=([0-9a-f]{32}:[0-9a-f]{32})/i);
-                if (licM) clearkey = licM[1];
-            }
-
+            const clearkey = parseClearKeyPairs(item.api, paramStr);
             const hasCookie = /cookie=/i.test(paramStr);
             const refM = paramStr.match(/referer=([^&]+)/i);
             const uaM = paramStr.match(/user-agent=([^&]+)/i);
@@ -908,7 +976,8 @@ async function getCricifyEventStreams(slug, host = '') {
 
             const isMpd = cleanUrl.toLowerCase().includes('.mpd');
             const isM3u8 = cleanUrl.toLowerCase().includes('.m3u8');
-            const isDirectCorsDash = isMpd && Boolean(clearkey) && !hasCookie && (
+            const isHttpInsecure = cleanUrl.startsWith('http://');
+            const isDirectCorsDash = isMpd && Boolean(clearkey) && !hasCookie && !isHttpInsecure && (
                 cleanUrl.includes('aiv-cdn.net') ||
                 cleanUrl.includes('pv-cdn.net') ||
                 cleanUrl.includes('dishhome.com.np') ||
@@ -916,7 +985,7 @@ async function getCricifyEventStreams(slug, host = '') {
             );
 
             let finalUrl = cleanUrl;
-            if (isM3u8 && (ref || ua) && host) {
+            if (isM3u8 && (ref || ua || isHttpInsecure) && host) {
                 finalUrl = wrapLiveChannelUrl(cleanUrl, host, ref, ua, true);
             }
 
@@ -925,7 +994,7 @@ async function getCricifyEventStreams(slug, host = '') {
                 name: isDirectCorsDash
                     ? `⚡ [In-App 1080p] ${label}`
                     : (isM3u8 ? `⚡ [In-App HLS] ${label}` : `📺 [Shaka / VLC] ${label}`),
-                title: `${label}${clearkey ? ' • ClearKey 1080p' : ' • Live HLS'}`,
+                title: `${label}${clearkey ? ' • ClearKey 1080p (Cricify)' : ' • Live HLS (Cricify)'}`,
                 url: finalUrl,
                 mpdUrl: isMpd ? cleanUrl : undefined,
                 clearkey: clearkey || undefined,
@@ -935,29 +1004,23 @@ async function getCricifyEventStreams(slug, host = '') {
             });
         }
 
-        // Attach verified iPhone / Mobile-native HLS (.m3u8) cricket mirrors so iOS Safari (no DASH/MSE) plays immediately!
-        const isCricketEvent = /india|sri-lanka|pakistan|australia|england|south-africa|bangladesh|new-zealand|west-indies|cricket|asia-cup|t20|ipl|ilt|bbl|psl|odi|test/i.test(cleanSlug);
-        if (isCricketEvent) {
-            // Pure-HTTPS verified HLS (.m3u8) feeds (both master & child playlists verified HTTP 200 #EXTINF for iOS AVPlayer!)
-            const hlsCricketMirrors = [
-                { name: '📱 [iPhone & Mobile HLS] DD Sports HD', title: 'DD Sports HD • Pure HTTPS Native HLS (iPhone / iPad / TV)', url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8' }
-            ];
-            for (const m of hlsCricketMirrors) {
-                streams.push({
-                    name: m.name,
-                    title: m.title,
-                    url: m.url,
-                    isWebPlayable: true,
-                    behaviorHints: { notWebReady: false },
-                    _rank: 2
-                });
-            }
+        // Attach verified iPhone / Mobile-native HLS (.m3u8) cricket mirror so iOS Safari plays immediately
+        const isCricketEvent = /india|sri-lanka|pakistan|australia|england|south-africa|bangladesh|new-zealand|west-indies|cricket|asia-cup|t20|ipl|ilt|bbl|psl|odi|test|star-sports|willow|astro|dd-sports/i.test(cleanSlug);
+        if (isCricketEvent && !streams.some(s => s.url && s.url.includes('cdn.pishow.tv/ott/live/1161'))) {
+            streams.push({
+                name: '📱 [iPhone & Mobile HLS] DD Sports HD',
+                title: 'DD Sports HD • Pure HTTPS Native HLS (iPhone / iPad / TV)',
+                url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
+                isWebPlayable: true,
+                behaviorHints: { notWebReady: false },
+                _rank: 2
+            });
         }
 
         streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));
         const cleanStreams = streams.map(({ _rank, ...rest }) => rest);
         if (cleanStreams.length > 0) {
-            if (cricifyStreamCache.size > 100) {
+            if (cricifyStreamCache.size > 150) {
                 const firstK = cricifyStreamCache.keys().next().value;
                 if (firstK) cricifyStreamCache.delete(firstK);
             }
@@ -970,38 +1033,440 @@ async function getCricifyEventStreams(slug, host = '') {
     }
 }
 
-async function getNativeSportsCatalog(host = '') {
-    const results = [];
-    const seen = new Set();
+// ============================================================================
+// ⚡ NATIVE SKTECH LIVE SPORTS ENGINE (Firebase Remote Config + SKLiveCryptoUtils)
+// Auto-rotates api_url every 6h; live events (3m cache) + Sports World 24/7 (5m cache)
+// ============================================================================
+const SKTECH_FRC_URL = 'https://firebaseremoteconfig.googleapis.com/v1/projects/330162934410/namespaces/firebase:fetch';
+const SKTECH_FRC_API_KEY = 'AIzaSyClGjK1EBL-ZLbCoep1z5QSmwMyHshimSk';
+const SKTECH_FRC_APP_ID = '1:330162934410:android:0d81c4732e3d206d6cd373';
+const SKTECH_SUB_TABLE = '\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@EGMNKABUVCDYHLIFPOZQSRWTXJ[\\]^_`egmnkabuvcdyhlifpozqsrwtxj{|}~\x7f';
+const SKTECH_AES_KEYS = [
+    [Buffer.from('l2l5kB7xC5qP1rK1'), Buffer.from('p1K5nP7uB8hH1l19')],
+    [Buffer.from('V9LQR42pNKc7smaX'), Buffer.from('d2WT1lR4ckEvUsdk')],
+    [Buffer.from('I=4dkwPiOuROD+pD'), Buffer.from('ST00ZGt3UGlPdVJP')]
+];
+
+let cachedSktechBaseUrl = 'https://dk5558.pages.dev';
+let lastSktechBaseUrlFetch = 0;
+let cachedSktechEvents = null;
+let lastSktechEventsFetch = 0;
+let cachedSktechSports = null;
+let lastSktechSportsFetch = 0;
+const sktechStreamCache = new Map();
+
+function transformSktechChars(str) {
+    let out = '';
+    for (let i = 0; i < str.length; i++) {
+        const c = str.charCodeAt(i);
+        out += c < SKTECH_SUB_TABLE.length ? SKTECH_SUB_TABLE[c] : str[i];
+    }
+    return out;
+}
+
+function decryptSktechPayload(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) return trimmed;
+
     try {
-        const withTimeout = (p, ms, fb) => Promise.race([p.catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
-        // Run sports engines IN PARALLEL with generous cold-start timeouts so Sports tab never drops live events
-        const [cricifyEvents, spChannels] = await Promise.all([
-            withTimeout(getCricifyLiveEvents(), 7500, cachedCricifyEvents || []),
-            withTimeout(getNativeIptvSportsChannels(), 7500, cachedIptvSports || [])
-        ]);
-        const liveEvents = [];
+        const substituted = transformSktechChars(trimmed);
+        const unwrapped = Buffer.from(substituted, 'base64').toString('utf8');
+        const reversed = unwrapped.split('').reverse().join('');
+        const candidates = [reversed, unwrapped, substituted, trimmed];
 
-        // 0. Native Cricify Live Sports Events (India vs Sri Lanka, ICC, IPL, ILT20, WWE, UFC — Auto-Updated!)
-        for (const ev of cricifyEvents) {
-            if (seen.has(ev.id)) continue;
-            seen.add(ev.id);
-            results.push(ev);
+        for (const cand of candidates) {
+            const cleanCand = cand.replace(/^BA@GBA@GBA@GBA@G/, '').trim();
+            if (!cleanCand) continue;
+            for (const [keyBuf, ivBuf] of SKTECH_AES_KEYS) {
+                try {
+                    const dec = crypto.createDecipheriv('aes-128-cbc', keyBuf, ivBuf);
+                    const out = dec.update(cleanCand, 'base64', 'utf8') + dec.final('utf8');
+                    const t = out.trim();
+                    if (t.startsWith('[') || t.startsWith('{')) return t;
+                } catch (e) {}
+            }
         }
+    } catch (e) {}
+    return null;
+}
 
-        // 1. Auto-Updating Live Match Events (SonyLIV & ICC.tv — Cricket, Football, Golf)
-        for (const ev of liveEvents) {
-            if (seen.has(ev.id)) continue;
-            seen.add(ev.id);
-            results.push({
-                ...ev,
-                url: wrapLiveChannelUrl(ev.url, host, ev.referer, ev.ua, ev.needsProxy),
-                name: `🔴 LIVE: ${ev.name}`,
-                description: `🏏 ${ev.sourceLabel || 'Live Match'} • Verified 1080p HLS`
+function encodeSktechPathId(linkPath) {
+    return `native:sktech:${Buffer.from(String(linkPath || ''), 'utf8').toString('base64url')}`;
+}
+
+function decodeSktechPathId(rawId) {
+    const token = String(rawId || '').replace(/^native:sktech:/, '').replace(/\.json$/i, '').trim();
+    if (!token) return '';
+    try {
+        return Buffer.from(token, 'base64url').toString('utf8').trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+async function getSktechBaseUrl() {
+    const now = Date.now();
+    if (cachedSktechBaseUrl && (now - lastSktechBaseUrlFetch < 21600000)) { // 6h cache
+        return cachedSktechBaseUrl;
+    }
+    try {
+        const resp = await postJsonRaw(SKTECH_FRC_URL, {
+            appInstanceId: crypto.randomBytes(11).toString('hex'),
+            appInstanceIdToken: '',
+            appId: SKTECH_FRC_APP_ID,
+            countryCode: 'US',
+            languageCode: 'en-US',
+            platformVersion: '30',
+            packageName: 'com.live.sktechtv',
+            sdkVersion: '22.0.0'
+        }, {
+            'Accept': 'application/json',
+            'X-Android-Package': 'com.live.sktechtv',
+            'X-Goog-Api-Key': SKTECH_FRC_API_KEY,
+            'X-Google-GFE-Can-Retry': 'yes'
+        }, 8000);
+        const liveUrl = (resp?.entries?.api_url || '').trim().replace(/\/+$/, '');
+        if (liveUrl.startsWith('https://')) {
+            cachedSktechBaseUrl = liveUrl;
+            lastSktechBaseUrlFetch = now;
+        }
+    } catch (e) {}
+    return cachedSktechBaseUrl;
+}
+
+function parseSktechUtcTimestamp(dateStr, timeStr) {
+    if (!dateStr || !timeStr) return null;
+    const dm = String(dateStr).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const tm = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!dm || !tm) return null;
+    return Date.UTC(Number(dm[3]), Number(dm[2]) - 1, Number(dm[1]), Number(tm[1]), Number(tm[2]), Number(tm[3] || 0));
+}
+
+async function getSktechLiveEvents() {
+    const now = Date.now();
+    if (cachedSktechEvents && (now - lastSktechEventsFetch < 180000)) { // 3 mins cache
+        return cachedSktechEvents;
+    }
+    try {
+        const base = await getSktechBaseUrl();
+        const raw = await fetchTextSimple(`${base}/events.txt`, 9000);
+        const decrypted = decryptSktechPayload(raw);
+        if (!decrypted) return cachedSktechEvents || [];
+        const parsed = JSON.parse(decrypted);
+        const rawList = Array.isArray(parsed) ? parsed : [];
+
+        const mapped = [];
+        for (const wrap of rawList) {
+            let ev = wrap;
+            if (wrap && typeof wrap.event === 'string') {
+                try { ev = JSON.parse(wrap.event); } catch (e) { continue; }
+            } else if (wrap && wrap.event && typeof wrap.event === 'object') {
+                ev = wrap.event;
+            }
+            if (!ev || ev.visible === false || !ev.links) continue;
+
+            const teamA = String(ev.teamAName || '').trim();
+            const teamB = String(ev.teamBName || '').trim();
+            const evName = String(ev.eventName || '').trim();
+            const cat = String(ev.category || 'Sports').trim();
+            const title = (teamA && teamB && teamA.toLowerCase() !== teamB.toLowerCase())
+                ? `${teamA} vs ${teamB}`
+                : (evName || teamA || 'Live Match');
+            const isCricket = /cricket|india|sri lanka|australia|england|pakistan|south africa|bangladesh|new zealand|west indies|t20|odi|test|asia cup|ipl|ilt|bbl|big bash|psl|trophy/i.test(`${title} ${evName} ${cat}`);
+            const isIndia = /\bindia\b/i.test(`${title} ${evName}`);
+
+            const startTs = parseSktechUtcTimestamp(ev.date, ev.time);
+            const endTs = parseSktechUtcTimestamp(ev.end_date || ev.date, ev.end_time);
+            const isUpcoming = startTs && (now < startTs - 1800000); // > 30 mins before start
+            const isEnded = endTs && (now > endTs + 7200000); // > 2h past end
+            if (isEnded) continue;
+
+            const rawLogo = ev.eventLogo || ev.teamAFlag || ev.teamBFlag || '';
+            const poster = rawLogo ? rawLogo.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
+            const linkCount = Array.isArray(ev.link_names) ? ev.link_names.length : 0;
+
+            mapped.push({
+                id: encodeSktechPathId(ev.links),
+                type: 'tv',
+                name: `${isUpcoming ? '🔜 UPCOMING: ' : '🔴 LIVE: '}${title}${evName && !title.toLowerCase().includes(evName.toLowerCase()) ? ` (${evName})` : ''}`,
+                poster,
+                logo: poster,
+                cat: isCricket ? 'CRICKET' : cat.toUpperCase(),
+                source: 'sktech',
+                description: `${isCricket ? '🏏' : '🏆'} ${evName || cat} • ${linkCount || 'Multi'} Live HD Servers (SKTech)`,
+                _priority: (isIndia ? 6 : 0) + (ev.isHot ? 3 : 0) + (!isUpcoming ? 2 : 0) + (isCricket ? 2 : 0) + (linkCount >= 3 ? 1 : 0)
             });
         }
 
-        // 2. Verified 24/7 Cricket & International Sports Broadcasters (Willow, A Sports, PTV Sports, DD Sports)
+        mapped.sort((a, b) => (b._priority || 0) - (a._priority || 0));
+        const cleanList = mapped.map(({ _priority, ...rest }) => rest);
+        if (cleanList.length > 0) {
+            cachedSktechEvents = cleanList;
+            lastSktechEventsFetch = now;
+        }
+        return cleanList.length > 0 ? cleanList : (cachedSktechEvents || []);
+    } catch (e) {
+        console.error('SKTech live events error:', e.message);
+        return cachedSktechEvents || [];
+    }
+}
+
+async function getSktechSportsChannels() {
+    const now = Date.now();
+    if (cachedSktechSports && (now - lastSktechSportsFetch < 300000)) { // 5 mins cache
+        return cachedSktechSports;
+    }
+    try {
+        const base = await getSktechBaseUrl();
+        const catRaw = await fetchTextSimple(`${base}/categories.txt`, 9000);
+        const catDec = decryptSktechPayload(catRaw);
+        if (!catDec) return cachedSktechSports || [];
+        const rawCats = JSON.parse(catDec);
+        const cats = rawCats.map(w => {
+            if (w && typeof w.cat === 'string') {
+                try { return JSON.parse(w.cat); } catch (e) { return null; }
+            }
+            return w?.cat || w;
+        }).filter(Boolean);
+
+        const sportsCat = cats.find(c => c.visible !== false && c.type === 'custom' && /sport/i.test(c.name || ''))
+            || { api: 'channels/U1BPUlRTIFdPUkxEMTc2ODY5OTM1MTk5OQ.txt' };
+        const sportsUrl = sportsCat.api.startsWith('http') ? sportsCat.api : `${base}/${sportsCat.api.replace(/^\/+/, '')}`;
+        const swRaw = await fetchTextSimple(sportsUrl, 9000);
+        const swDec = decryptSktechPayload(swRaw);
+        if (!swDec) return cachedSktechSports || [];
+        const swArr = JSON.parse(swDec);
+
+        const mapped = [];
+        const seenPath = new Set();
+        for (const wrap of swArr) {
+            let ch = wrap;
+            if (wrap && typeof wrap.channel === 'string') {
+                try { ch = JSON.parse(wrap.channel); } catch (e) { continue; }
+            } else if (wrap && wrap.channel && typeof wrap.channel === 'object') {
+                ch = wrap.channel;
+            }
+            if (!ch || ch.visible === false || !ch.links || seenPath.has(ch.links)) continue;
+            seenPath.add(ch.links);
+
+            const name = String(ch.name || 'Sports Channel').trim();
+            const isTopCricket = /willow|star sports|astro cricket|fox cricket|sky sport|sony sports|supersport|a sports|ptv sports|dd sports|cricket gold|\bt sports\b/i.test(name);
+            const isMajorSports = /tnt|espn|tsn|fox|cbs|bein|dazn|setanta|ziggo|movistar|tennis|wwe|ufc|nba|f1/i.test(name);
+            const rawLogo = ch.logo || '';
+            const poster = rawLogo ? rawLogo.replace(/^http:\/\//i, 'https://') : BRAND_LOGO;
+            const linkCount = Array.isArray(ch.link_names) ? ch.link_names.length : 0;
+
+            mapped.push({
+                id: encodeSktechPathId(ch.links),
+                type: 'tv',
+                name: `🔴 LIVE: ${name}`,
+                poster,
+                logo: poster,
+                cat: isTopCricket ? 'CRICKET' : 'SPORTS',
+                source: 'sktech',
+                description: `${isTopCricket ? '🏏' : '🌟'} SKTech Sports World • ${linkCount || 'Multi'} HD Feeds`,
+                _priority: (isTopCricket ? 6 : 0) + (isMajorSports ? 2 : 0) + (linkCount >= 4 ? 1 : 0)
+            });
+        }
+
+        mapped.sort((a, b) => (b._priority || 0) - (a._priority || 0));
+        const cleanList = mapped.map(({ _priority, ...rest }) => rest);
+        if (cleanList.length > 0) {
+            cachedSktechSports = cleanList;
+            lastSktechSportsFetch = now;
+        }
+        return cleanList.length > 0 ? cleanList : (cachedSktechSports || []);
+    } catch (e) {
+        console.error('SKTech Sports World error:', e.message);
+        return cachedSktechSports || [];
+    }
+}
+
+async function getSktechStreams(rawId, host = '') {
+    const linkPath = decodeSktechPathId(rawId);
+    if (!linkPath || linkPath.includes('..')) return { streams: [] };
+
+    const cached = sktechStreamCache.get(linkPath);
+    if (cached && (Date.now() - cached.ts < 120000)) { // 2 mins cache
+        return { streams: cached.streams };
+    }
+
+    try {
+        const base = await getSktechBaseUrl();
+        const targetUrl = linkPath.startsWith('http') ? linkPath : `${base}/${linkPath.replace(/^\/+/, '')}`;
+        const raw = await fetchTextSimple(targetUrl, 9000);
+        const decrypted = decryptSktechPayload(raw);
+        if (!decrypted) return { streams: [] };
+        const parsed = JSON.parse(decrypted);
+        const rawStreams = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.streamUrls) ? parsed.streamUrls : []);
+
+        const streams = [];
+        for (const item of rawStreams) {
+            let rawLink = String(item?.link || '').trim();
+            let inferredRef = '';
+
+            // Headlessly extract direct .m3u8/.mpd embedded inside tokenApi query params (e.g. FOX CRICKET / Willow Cricbuzz) — ZERO iframes!
+            if (!rawLink.startsWith('http') && item?.tokenApi) {
+                try {
+                    const tok = typeof item.tokenApi === 'string' ? JSON.parse(item.tokenApi) : item.tokenApi;
+                    const apiStr = String(tok?.api || tok?.url || '').trim();
+                    if (apiStr.startsWith('http')) {
+                        const uObj = new URL(apiStr);
+                        const embeddedUrl = uObj.searchParams.get('url') || uObj.searchParams.get('src') || '';
+                        if (embeddedUrl && embeddedUrl.startsWith('http') && /\.(m3u8|mpd)(\?|$)/i.test(embeddedUrl)) {
+                            rawLink = embeddedUrl;
+                            inferredRef = `${uObj.protocol}//${uObj.host}/`;
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (!rawLink.startsWith('http')) continue;
+
+            const pipeIdx = rawLink.indexOf('|');
+            const cleanUrl = (pipeIdx !== -1 ? rawLink.slice(0, pipeIdx) : rawLink).replace(/\?$/, '').trim();
+            if (cleanUrl.includes('tencent-cdn.tapmad.com')) continue;
+            const paramStr = pipeIdx !== -1 ? rawLink.slice(pipeIdx + 1) : '';
+
+            const clearkey = parseClearKeyPairs(item.api, paramStr);
+            const hasCookie = /cookie=/i.test(paramStr);
+            const refM = paramStr.match(/referer=([^&]+)/i);
+            const uaM = paramStr.match(/user-agent=([^&]+)/i);
+            const ref = (refM ? decodeURIComponent(refM[1]).trim() : '') || inferredRef;
+            const ua = uaM ? decodeURIComponent(uaM[1]).trim() : '';
+
+            const isMpd = cleanUrl.toLowerCase().includes('.mpd');
+            const isM3u8 = cleanUrl.toLowerCase().includes('.m3u8');
+            const isHttpInsecure = cleanUrl.startsWith('http://');
+            const isDirectCorsDash = isMpd && Boolean(clearkey) && !hasCookie && !isHttpInsecure && (
+                cleanUrl.includes('aiv-cdn.net') ||
+                cleanUrl.includes('pv-cdn.net') ||
+                cleanUrl.includes('dishhome.com.np') ||
+                !ref
+            );
+
+            let finalUrl = cleanUrl;
+            if (isM3u8 && (ref || ua || isHttpInsecure) && host) {
+                finalUrl = wrapLiveChannelUrl(cleanUrl, host, ref, ua, true);
+            }
+
+            const label = String(item.name || item.title || 'SKTech HD').trim();
+            streams.push({
+                name: isDirectCorsDash
+                    ? `⚡ [In-App 1080p] ${label}`
+                    : (isM3u8 ? `⚡ [In-App HLS] ${label}` : `📺 [Shaka / VLC] ${label}`),
+                title: `${label}${clearkey ? ' • ClearKey 1080p (SKTech)' : ' • Live HLS (SKTech)'}`,
+                url: finalUrl,
+                mpdUrl: isMpd ? cleanUrl : undefined,
+                clearkey: clearkey || undefined,
+                isWebPlayable: isDirectCorsDash || (isM3u8 && !hasCookie),
+                behaviorHints: { notWebReady: hasCookie },
+                _rank: isDirectCorsDash ? 1 : (isM3u8 && !hasCookie ? 2 : 3)
+            });
+        }
+
+        // Attach verified iPhone / Mobile-native HLS (.m3u8) cricket mirror for cricket events without an existing HLS option
+        const joinedLabels = streams.map(s => s.title || '').join(' ');
+        const isCricketLike = /willow|hindi|star sports|fancode|t sports|cricket|astro|dd sports/i.test(joinedLabels);
+        if (isCricketLike && !streams.some(s => s.url && s.url.includes('cdn.pishow.tv/ott/live/1161'))) {
+            streams.push({
+                name: '📱 [iPhone & Mobile HLS] DD Sports HD',
+                title: 'DD Sports HD • Pure HTTPS Native HLS (iPhone / iPad / TV)',
+                url: 'https://cdn.pishow.tv/ott/live/1161/master.m3u8',
+                isWebPlayable: true,
+                behaviorHints: { notWebReady: false },
+                _rank: 2
+            });
+        }
+
+        streams.sort((a, b) => (a._rank || 9) - (b._rank || 9));
+        const cleanStreams = streams.map(({ _rank, ...rest }) => rest);
+        if (cleanStreams.length > 0) {
+            if (sktechStreamCache.size > 150) {
+                const firstK = sktechStreamCache.keys().next().value;
+                if (firstK) sktechStreamCache.delete(firstK);
+            }
+            sktechStreamCache.set(linkPath, { ts: Date.now(), streams: cleanStreams });
+        }
+        return { streams: cleanStreams };
+    } catch (e) {
+        console.error(`SKTech stream error (${linkPath}):`, e.message);
+        return { streams: [] };
+    }
+}
+
+async function getNativeSportsCatalog(host = '', sourceFilter = 'all') {
+    const results = [];
+    const seen = new Set();
+    const pushItem = (item) => {
+        if (!item || !item.id || seen.has(item.id)) return;
+        seen.add(item.id);
+        results.push(item);
+    };
+    try {
+        const withTimeout = (p, ms, fb) => Promise.race([p.catch(() => fb), new Promise(r => setTimeout(() => r(fb), ms))]);
+
+        if (sourceFilter === 'cricify_live') {
+            const list = await withTimeout(getCricifyLiveEvents(), 9000, cachedCricifyEvents || []);
+            list.forEach(pushItem);
+            return results;
+        }
+        if (sourceFilter === 'cricify_sports') {
+            const list = await withTimeout(getCricifySportsChannels(), 9000, cachedCricifySports || []);
+            list.forEach(pushItem);
+            return results;
+        }
+        if (sourceFilter === 'cricify') {
+            const [events, channels] = await Promise.all([
+                withTimeout(getCricifyLiveEvents(), 9000, cachedCricifyEvents || []),
+                withTimeout(getCricifySportsChannels(), 9000, cachedCricifySports || [])
+            ]);
+            events.forEach(pushItem);
+            channels.forEach(pushItem);
+            return results;
+        }
+        if (sourceFilter === 'sktech_live') {
+            const list = await withTimeout(getSktechLiveEvents(), 9000, cachedSktechEvents || []);
+            list.forEach(pushItem);
+            return results;
+        }
+        if (sourceFilter === 'sktech_sports') {
+            const list = await withTimeout(getSktechSportsChannels(), 9000, cachedSktechSports || []);
+            list.forEach(pushItem);
+            return results;
+        }
+        if (sourceFilter === 'sktech') {
+            const [events, channels] = await Promise.all([
+                withTimeout(getSktechLiveEvents(), 9000, cachedSktechEvents || []),
+                withTimeout(getSktechSportsChannels(), 9000, cachedSktechSports || [])
+            ]);
+            events.forEach(pushItem);
+            channels.forEach(pushItem);
+            return results;
+        }
+
+        // Unified 'all' Sports Arena: run SKTech + Cricify + IPTV engines IN PARALLEL
+        const [sktechEvents, cricifyEvents, cricifySports, sktechSports, spChannels] = await Promise.all([
+            withTimeout(getSktechLiveEvents(), 8500, cachedSktechEvents || []),
+            withTimeout(getCricifyLiveEvents(), 8500, cachedCricifyEvents || []),
+            withTimeout(getCricifySportsChannels(), 8500, cachedCricifySports || []),
+            withTimeout(getSktechSportsChannels(), 8500, cachedSktechSports || []),
+            withTimeout(getNativeIptvSportsChannels(), 7500, cachedIptvSports || [])
+        ]);
+
+        // 0. Live Match Events (SKTech + Cricify — India, Cricket, BBL, WWE, UFC)
+        sktechEvents.forEach(pushItem);
+        cricifyEvents.forEach(pushItem);
+
+        // 1. Cricify 24/7 Sports Channels (Star Sports, Willow, Astro Cricket, Fox Cricket, Sky, Sony, TNT)
+        cricifySports.forEach(pushItem);
+
+        // 2. SKTech Sports World 24/7 Channels (99+ Global HD Sports Channels)
+        sktechSports.forEach(pushItem);
+
+        // 3. Curated 24/7 Cricket & International Sports Broadcasters
         const topCricketBroadcasters = NATIVE_LIVE_CHANNELS.filter(c => c.cat === 'SPORTS');
         for (const ch of topCricketBroadcasters) {
             const spId = `native:iptv:top_${ch.id.replace('native:tv:', '')}`;
@@ -1016,23 +1481,18 @@ async function getNativeSportsCatalog(host = '') {
                 needsProxy: false
             };
             nativeIptvStreamMap.set(spId, entry);
-            if (!seen.has(spId)) {
-                seen.add(spId);
-                results.push({
-                    ...entry,
-                    url: wrapLiveChannelUrl(entry.url, host, '', '', false),
-                    name: `🔴 LIVE: ${ch.name}`,
-                    description: `🏏 24/7 Live Cricket Broadcaster • ${ch.quality || '1080p HD'}`
-                });
-            }
+            pushItem({
+                ...entry,
+                url: wrapLiveChannelUrl(entry.url, host, '', '', false),
+                name: `🔴 LIVE: ${ch.name}`,
+                description: `🏏 24/7 Live Cricket Broadcaster • ${ch.quality || '1080p HD'}`
+            });
         }
 
-        // 3. Verified Global Sports Channels (iptv-org)
+        // 4. Verified Global Sports Channels (iptv-org)
         if (Array.isArray(spChannels)) {
             for (const ch of spChannels) {
-                if (seen.has(ch.id)) continue;
-                seen.add(ch.id);
-                results.push({
+                pushItem({
                     ...ch,
                     url: wrapLiveChannelUrl(ch.url, host, ch.referer, ch.ua, ch.needsProxy),
                     name: `🔴 LIVE: ${ch.name}`,
@@ -5175,7 +5635,8 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/ios-hls/stream/index.m3u8') {
         const mpdUrl = String(parsedUrl.query.url || '').trim();
         const keyRaw = String(parsedUrl.query.key || '').trim();
-        const keyHex = keyRaw.includes(':') ? keyRaw.split(':')[1] : keyRaw;
+        const firstKeyPair = keyRaw.split(',')[0].trim();
+        const keyHex = firstKeyPair.includes(':') ? firstKeyPair.split(':')[1] : firstKeyPair;
         if (!mpdUrl.startsWith('https://') || !/\.mpd(\?|$)/i.test(mpdUrl) || !/^[0-9a-f]{32}$/i.test(keyHex)) {
             res.writeHead(400, { 'Content-Type': 'text/plain' });
             res.end('Invalid url or key');
@@ -5536,6 +5997,14 @@ const server = http.createServer(async (req, res) => {
         // 🏏 Native Cricify Live Sports Stream Resolver (ClearKey DASH + Live HLS)
         if (rawId.startsWith('native:cricify:')) {
             const result = await getCricifyEventStreams(rawId, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
+        // ⚡ Native SKTech Live Sports & Sports World Stream Resolver (ClearKey DASH + Live HLS)
+        if (rawId.startsWith('native:sktech:')) {
+            const result = await getSktechStreams(rawId, host);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));
             return;
@@ -6151,8 +6620,50 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         // 🚀 Native CNC-Free Routing for Live Sports, Live TV, HDHub4u, VegaMovies, Toonix
-        if (pathname.includes('cnc_SportzX') || pathname.includes('cnc_PlayZTV') || pathname.includes('cnc_PlayFy') || pathname.includes('cnc_LivXow') || pathname.includes('cnc_SKTech')) {
-            const rawMetas = await getNativeSportsCatalog(host);
+        if (pathname.includes('native_sktech_live')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'sktech_live');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_sktech_sports')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'sktech_sports');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_sktech_all') || pathname.includes('cnc_SKTech')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'sktech');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_cricify_live')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'cricify_live');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_cricify_sports')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'cricify_sports');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_cricify_all')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'cricify');
+            const metas = filterCatalogByQuery(rawMetas, pathname);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('cnc_SportzX') || pathname.includes('cnc_PlayZTV') || pathname.includes('cnc_PlayFy') || pathname.includes('cnc_LivXow')) {
+            const rawMetas = await getNativeSportsCatalog(host, 'all');
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
@@ -6556,7 +7067,10 @@ server.listen(PORT, '0.0.0.0', () => {
 
     // 🏏 Gentle one-shot background warm-up for live sports catalogs (instant first load)
     setTimeout(() => {
+        getSktechLiveEvents().catch(() => {});
+        getSktechSportsChannels().catch(() => {});
         getCricifyLiveEvents().catch(() => {});
+        getCricifySportsChannels().catch(() => {});
         getNativeIptvSportsChannels().catch(() => {});
     }, 1500).unref();
 
