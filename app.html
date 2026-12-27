@@ -507,29 +507,65 @@
             background: rgba(255, 255, 255, 0.2);
             border-color: rgba(255, 255, 255, 0.3);
         }
+        .hero-dots {
+            position: absolute;
+            right: clamp(16px, 3vw, 36px);
+            bottom: clamp(18px, 3vw, 32px);
+            z-index: 15;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .hero-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.35);
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .hero-dot.active {
+            width: 26px;
+            background: var(--gold);
+            box-shadow: 0 0 12px var(--gold-glow);
+        }
+        .rail-skeleton-card {
+            flex: 0 0 142px;
+            height: 220px;
+            border-radius: var(--radius-md);
+            background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 50%, rgba(255,255,255,0.04) 75%);
+            background-size: 200% 100%;
+            animation: railShimmer 1.35s infinite linear;
+        }
+        @keyframes railShimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
         /* 🏆 HOTSTAR / PRIME BRAND PORTALS */
         .brand-portals-grid {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 10px;
-            margin-bottom: 28px;
+            margin-bottom: 22px;
         }
-        @media (min-width: 600px) {
+        @media (min-width: 720px) {
             .brand-portals-grid {
-                grid-template-columns: repeat(6, 1fr);
-                gap: 14px;
+                grid-template-columns: repeat(7, 1fr);
+                gap: 12px;
             }
         }
         .brand-portal-card {
-            background: var(--bg-card);
+            background: linear-gradient(145deg, rgba(22, 32, 54, 0.9) 0%, rgba(13, 19, 34, 0.95) 100%);
             border: 1px solid var(--border-subtle);
             border-radius: var(--radius-md);
-            padding: 14px 10px;
+            padding: 12px 8px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 6px;
             cursor: pointer;
             position: relative;
             overflow: hidden;
@@ -2966,67 +3002,77 @@
     <!-- 🏠 1. HOME DASHBOARD (PAGE 1)             -->
     <!-- ========================================== -->
     <div id="tab-home" class="tab-view active">
+        <!-- 🚀 Auto-Detected Android APK Update Banner (Shows automatically on older APKs) -->
+        <div id="android-update-banner" style="display:none; margin-top:14px; padding:12px 16px; border-radius:12px; background:linear-gradient(135deg, rgba(229,169,59,0.22), rgba(16,185,129,0.16)); border:1px solid var(--gold); align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px; min-width:220px; flex:1;">
+                <i class="fas fa-rocket" style="color:var(--gold); font-size:18px;"></i>
+                <div>
+                    <div id="android-update-title" style="font-size:13.5px; font-weight:800; color:#fff;">New Yogesh Streamer Update Available!</div>
+                    <div style="font-size:11.5px; color:var(--text-sub);">Upgrade for Built-In Zero-Buffer Native ExoPlayer, ClearKey Sports &amp; TV Remote Controls.</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <a id="android-update-btn" href="https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest" target="_blank" rel="noopener" class="focusable" tabindex="0" style="background:var(--gold); color:#000; font-weight:800; font-size:12.5px; padding:8px 16px; border-radius:999px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;"><i class="fas fa-download"></i> Update Now</a>
+                <button type="button" class="focusable" tabindex="0" onclick="document.getElementById('android-update-banner').style.display='none'" style="background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:999px; width:30px; height:30px; cursor:pointer;" aria-label="Dismiss update banner"><i class="fas fa-xmark"></i></button>
+            </div>
+        </div>
         <!-- Spotlight Hero Billboard -->
         <div class="hero-banner focusable" tabindex="0" id="hero-banner-card" onclick="openHeroPlay()">
             <div class="hero-backdrop" id="hero-backdrop-img"></div>
             <div class="hero-gradient-overlay"></div>
             <div class="hero-content">
                 <div class="hero-meta-row">
-                    <span class="badge-rating" id="hero-rating">★ 9.2 ULTRA HD</span>
-                    <span class="badge-pill">4K DOLBY ATMOS</span>
+                    <span class="badge-rating" id="hero-rating">★ 9.0 ULTRA HD</span>
+                    <span class="badge-pill">4K • 1080p HLS</span>
                     <span class="badge-pill">MULTI-AUDIO</span>
                     <span class="badge-live-pulse"><i class="fas fa-bolt"></i> TRENDING #1</span>
                 </div>
-                <h2 class="hero-title" id="hero-title-text">Kalki 2898 AD (2024)</h2>
-                <p class="hero-overview" id="hero-overview-text">When the world is consumed by darkness, an avatar descends to save humankind. Experience high-definition multi-audio cinema.</p>
+                <h2 class="hero-title" id="hero-title-text">Spotlight Cinema</h2>
+                <p class="hero-overview" id="hero-overview-text">Curating today's top multi-audio blockbusters, live cricket matches, and 4K cinema...</p>
                 <div class="hero-actions">
                     <button class="btn-play-primary focusable" tabindex="0" onclick="event.stopPropagation(); openHeroPlay()"><i class="fas fa-play"></i> Watch Now</button>
+                    <button class="btn-details focusable" tabindex="0" onclick="event.stopPropagation(); switchNavTab('tab-sports', 4)"><i class="fas fa-baseball-bat-ball" style="color:#ef4444;"></i> Live Cricket</button>
                     <button class="btn-details focusable" tabindex="0" onclick="event.stopPropagation(); switchNavTab('tab-movies', 1)"><i class="fas fa-compass"></i> Explore Movies</button>
                 </div>
             </div>
+            <div class="hero-dots" id="hero-dots" onclick="event.stopPropagation()"></div>
         </div>
-        <!-- 🚀 Quick-Jump Category Filter Bar (Netflix/Hotstar Style) -->
-        <div class="home-quick-filter-bar">
-            <button class="quick-chip active focusable" tabindex="0" onclick="scrollToHomeSection('all', this)"><i class="fas fa-sparkles"></i> For You</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-movies', 1)"><i class="fas fa-film" style="color:#60a5fa"></i> Blockbuster Movies</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-series', 2)"><i class="fas fa-tv" style="color:#c084fc"></i> Web Series</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-gujarati', 6)"><i class="fas fa-masks-theater" style="color:var(--gold)"></i> Gujarati Vault</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-yogtube', 7)"><i class="fab fa-youtube" style="color:#ff0033"></i> YogTube 4K</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-sports', 4)"><i class="fas fa-baseball-bat-ball" style="color:#ef4444"></i> Live Match Center</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 5)"><i class="fas fa-satellite-dish" style="color:#34d399"></i> 24/7 Live TV</button>
-            <button class="quick-chip focusable" tabindex="0" onclick="switchNavTab('tab-anime', 3)"><i class="fas fa-dragon" style="color:#ec4899"></i> Anime Universe</button>
-        </div>
-        <!-- Brand Portals (Hotstar / Disney Style Quick Jumps) -->
+        <!-- 🏆 Unified Quick-Jump Portals (One Clean Row — Fixed Tab Indices) -->
         <div class="brand-portals-grid">
-            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-movies', 1); filterMoviesCategory('BOLLYWOOD');">
+            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-movies', 1)">
                 <div class="portal-icon" style="background: rgba(37, 99, 235, 0.15); color: #60a5fa;"><i class="fas fa-film"></i></div>
-                <div class="portal-title">Bollywood Hits</div>
-                <div class="portal-sub">1080p Ultra HD</div>
+                <div class="portal-title">Movies Hub</div>
+                <div class="portal-sub">4K & Instant HLS</div>
+            </div>
+            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-sports', 4)">
+                <div class="portal-icon" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i class="fas fa-baseball-bat-ball"></i></div>
+                <div class="portal-title">Live Cricket</div>
+                <div class="portal-sub">SKTech + Cricify</div>
             </div>
             <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-gujarati', 6)">
                 <div class="portal-icon" style="background: rgba(229, 169, 59, 0.15); color: var(--gold);"><i class="fas fa-masks-theater"></i></div>
                 <div class="portal-title">Gujarati Vault</div>
-                <div class="portal-sub">380+ Blockbusters</div>
-            </div>
-            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-sports', 3)">
-                <div class="portal-icon" style="background: rgba(239, 68, 68, 0.15); color: #ef4444;"><i class="fas fa-baseball-bat-ball"></i></div>
-                <div class="portal-title">Live Cricket</div>
-                <div class="portal-sub">FanCode 0ms Stream</div>
+                <div class="portal-sub">BollyFlix + 380+</div>
             </div>
             <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-series', 2)">
                 <div class="portal-icon" style="background: rgba(168, 85, 247, 0.15); color: #c084fc;"><i class="fas fa-tv"></i></div>
                 <div class="portal-title">Web Series</div>
-                <div class="portal-sub">Complete Seasons</div>
+                <div class="portal-sub">Full Seasons</div>
             </div>
-            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 4)">
+            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 5)">
                 <div class="portal-icon" style="background: rgba(16, 185, 129, 0.15); color: #34d399;"><i class="fas fa-satellite-dish"></i></div>
                 <div class="portal-title">24/7 Live TV</div>
-                <div class="portal-sub">2,400+ Channels</div>
+                <div class="portal-sub">Indian Channels</div>
             </div>
             <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-anime', 3)">
                 <div class="portal-icon" style="background: rgba(236, 72, 153, 0.15); color: #f472b6;"><i class="fas fa-dragon"></i></div>
-                <div class="portal-title">Anime Universe</div>
-                <div class="portal-sub">AniKoto 1080p HLS</div>
+                <div class="portal-title">Anime & Kids</div>
+                <div class="portal-sub">Hindi & 1080p</div>
+            </div>
+            <div class="brand-portal-card focusable" tabindex="0" onclick="switchNavTab('tab-yogtube', 7)">
+                <div class="portal-icon" style="background: rgba(255, 0, 51, 0.15); color: #ff4d6d;"><i class="fab fa-youtube"></i></div>
+                <div class="portal-title">YogTube 4K</div>
+                <div class="portal-sub">Ad-Free & Music</div>
             </div>
         </div>
         <!-- Continue Watching Rail (Dynamic) -->
@@ -3051,6 +3097,40 @@
             </div>
             <div class="rail-track" id="watchlist-track"></div>
         </div>
+        <!-- 🏏 Dynamic Live Match Center (Populated Live from SKTech + Cricify!) -->
+        <div class="live-match-center-widget" id="home-match-center-widget">
+            <div class="match-widget-header">
+                <div class="live-pulse-badge">
+                    <span class="live-dot"></span> LIVE MATCH CENTER
+                </div>
+                <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                    <div class="match-widget-subtitle" id="home-match-center-sub">SKTech + Cricify Live HD • Zero Buffer</div>
+                    <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-sports', 4)" style="font-size:12px;">All 200+ Feeds <i class="fas fa-arrow-right"></i></span>
+                </div>
+            </div>
+            <div class="match-cards-track" id="home-match-cards-track">
+                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://playztv-apps.pages.dev/a-sports/index.m3u8', 'A Sports HD (Live Cricket)')">
+                    <div class="match-badge">🏏 CRICKET LIVE</div>
+                    <div class="match-teams">
+                        <span class="team-name">A Sports HD</span>
+                        <span class="match-vs">•</span>
+                        <span class="team-name">24/7 Cricket</span>
+                    </div>
+                    <div class="match-desc">Loading live SKTech & Cricify matches...</div>
+                    <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
+                </div>
+                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://cdn.pishow.tv/ott/live/1161/master.m3u8', 'DD Sports 1 HD')">
+                    <div class="match-badge" style="background: rgba(16,185,129,0.25); color:#34d399;">🇮🇳 NATIONAL LIVE</div>
+                    <div class="match-teams">
+                        <span class="team-name">DD Sports HD</span>
+                        <span class="match-vs">•</span>
+                        <span class="team-name">India Broadcast</span>
+                    </div>
+                    <div class="match-desc">Pure HTTPS Native HLS (iPhone / TV / Android)</div>
+                    <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
+                </div>
+            </div>
+        </div>
         <!-- Netflix-Style Top 10 Rail -->
         <div class="rail-section">
             <div class="rail-header">
@@ -3073,69 +3153,6 @@
             </div>
             <div class="rail-track" id="home-trending-track"></div>
         </div>
-        <!-- ⚔️ AniKoto & Anime Universe Rail (Direct HLS) -->
-        <div class="rail-section">
-            <div class="rail-header">
-                <div class="rail-title-group">
-                    <i class="fas fa-dragon" style="color: #ec4899;"></i>
-                    <h3 class="rail-title">⚔️ Anime Universe & Trending Hits</h3>
-                </div>
-                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-anime', 3)">Anime Arena <i class="fas fa-arrow-right"></i></span>
-            </div>
-            <div class="rail-track" id="home-anime-track"></div>
-        </div>
-        <!-- 🏏 Live Match Center Scoreboard / Broadcast Widget -->
-        <div class="live-match-center-widget" id="home-match-center-widget">
-            <div class="match-widget-header">
-                <div class="live-pulse-badge">
-                    <span class="live-dot"></span> LIVE MATCH CENTER
-                </div>
-                <div class="match-widget-subtitle">Direct HLS 1080p 60fps Feeds • 0ms Lag</div>
-            </div>
-            <div class="match-cards-track">
-                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://playztv-apps.pages.dev/a-sports/index.m3u8', 'A Sports HD (Live Cricket)')">
-                    <div class="match-badge">🏏 CRICKET LIVE</div>
-                    <div class="match-teams">
-                        <span class="team-name">A Sports HD</span>
-                        <span class="match-vs">VS</span>
-                        <span class="team-name">Live Match</span>
-                    </div>
-                    <div class="match-desc">ICC Cricket & T20 Live Feeds</div>
-                    <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
-                </div>
-                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://playztv-apps.pages.dev/ptv-sports/index.m3u8', 'PTV Sports HD (Live Cricket)')">
-                    <div class="match-badge" style="background: rgba(37,99,235,0.25); color:#60a5fa;">🏏 PTV LIVE</div>
-                    <div class="match-teams">
-                        <span class="team-name">PTV Sports</span>
-                        <span class="match-vs">HD</span>
-                        <span class="team-name">1080p Feed</span>
-                    </div>
-                    <div class="match-desc">International Cricket & Highlights</div>
-                    <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
-                </div>
-                <div class="match-card focusable" tabindex="0" onclick="launchDirectStream('https://cdn.pishow.tv/ott/live/1161/master.m3u8', 'DD Sports 1 HD')">
-                    <div class="match-badge" style="background: rgba(16,185,129,0.25); color:#34d399;">🇮🇳 NATIONAL LIVE</div>
-                    <div class="match-teams">
-                        <span class="team-name">DD Sports</span>
-                        <span class="match-vs">HD</span>
-                        <span class="team-name">India Games</span>
-                    </div>
-                    <div class="match-desc">National Tournaments & Test Matches</div>
-                    <button class="btn-match-play"><i class="fas fa-play"></i> Watch Direct HLS</button>
-                </div>
-            </div>
-        </div>
-        <!-- Live Sports Spotlight Rail -->
-        <div class="rail-section">
-            <div class="rail-header">
-                <div class="rail-title-group">
-                    <i class="fas fa-circle-dot" style="color: var(--live-red);"></i>
-                    <h3 class="rail-title">🏏 Live Cricket & Match Highlights</h3>
-                </div>
-                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-sports', 3)">Live Arena <i class="fas fa-arrow-right"></i></span>
-            </div>
-            <div class="rail-track" id="home-sports-track"></div>
-        </div>
         <!-- Gujarati Vault Spotlight Rail -->
         <div class="rail-section">
             <div class="rail-header">
@@ -3147,16 +3164,38 @@
             </div>
             <div class="rail-track" id="home-gujarati-track"></div>
         </div>
+        <!-- Live Sports Spotlight Rail -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-circle-dot" style="color: var(--live-red);"></i>
+                    <h3 class="rail-title">🏏 Live Cricket & 24/7 Sports Channels</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-sports', 4)">Live Arena <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-sports-track"></div>
+        </div>
         <!-- 🍿 MovieBox OTT Blockbusters Rail -->
         <div class="rail-section">
             <div class="rail-header">
                 <div class="rail-title-group">
                     <i class="fas fa-clapperboard" style="color: var(--gold);"></i>
-                    <h3 class="rail-title">🍿 MovieBox OTT & Global Blockbusters (Direct MP4)</h3>
+                    <h3 class="rail-title">🍿 MovieBox OTT & Global Blockbusters</h3>
                 </div>
                 <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-movies', 1); document.getElementById('movies-source-select').value='native_moviebox_movies'; loadMoviesPage('native_moviebox_movies');">See All <i class="fas fa-arrow-right"></i></span>
             </div>
             <div class="rail-track" id="home-moviebox-track"></div>
+        </div>
+        <!-- ⚔️ AniKoto & Anime Universe Rail (Direct HLS) -->
+        <div class="rail-section">
+            <div class="rail-header">
+                <div class="rail-title-group">
+                    <i class="fas fa-dragon" style="color: #ec4899;"></i>
+                    <h3 class="rail-title">⚔️ Anime Universe & Trending Hits</h3>
+                </div>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-anime', 3)">Anime Arena <i class="fas fa-arrow-right"></i></span>
+            </div>
+            <div class="rail-track" id="home-anime-track"></div>
         </div>
         <!-- 📺 Daily Desi Serials Rail -->
         <div class="rail-section">
@@ -3176,7 +3215,7 @@
                     <i class="fas fa-radio" style="color: var(--gold);"></i>
                     <h3 class="rail-title">📻 Live Radio India FM (Gujarati & Hindi)</h3>
                 </div>
-                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 4); document.getElementById('livetv-source-select').value='native_radio_india'; loadLiveTVPage('native_radio_india');">All Stations <i class="fas fa-arrow-right"></i></span>
+                <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-livetv', 5); document.getElementById('livetv-source-select').value='native_radio_india'; loadLiveTVPage('native_radio_india');">All Stations <i class="fas fa-arrow-right"></i></span>
             </div>
             <div class="rail-track" id="home-radio-track"></div>
         </div>
@@ -3185,7 +3224,7 @@
             <div class="rail-header">
                 <div class="rail-title-group">
                     <i class="fas fa-headphones" style="color: var(--gold);"></i>
-                    <h3 class="rail-title">🎧 Free Audiobooks (LibriVox MP3)</h3>
+                    <h3 class="rail-title">🎧 Free Audiobooks (Bestsellers & LibriVox)</h3>
                 </div>
                 <span class="rail-see-all focusable" tabindex="0" onclick="switchNavTab('tab-series', 2); document.getElementById('series-source-select').value='native_audiobooks'; loadSeriesPage('native_audiobooks');">Browse Books <i class="fas fa-arrow-right"></i></span>
             </div>
@@ -4327,74 +4366,162 @@
         // ==========================================
         // 🏠 1. HOME CURATED ROWS
         // ==========================================
+        function renderRailSkeletons(containerIds, count = 6) {
+            const html = Array.from({ length: count }, () => '<div class="rail-skeleton-card"></div>').join('');
+            containerIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.children.length === 0) el.innerHTML = html;
+            });
+        }
+        function renderHomeLiveMatchCenter(sportsMetas) {
+            const track = document.getElementById('home-match-cards-track');
+            const sub = document.getElementById('home-match-center-sub');
+            if (!track || !Array.isArray(sportsMetas) || sportsMetas.length === 0) return;
+            // Pick top 4 real live/upcoming matches (prefer SKTech & Cricify events with 'vs' or live match feeds)
+            const liveMatches = sportsMetas.filter(m => {
+                const n = (m.name || '').toLowerCase();
+                const d = (m.description || '').toLowerCase();
+                return n.includes(' vs ') || d.includes('live hd servers') || m.cat === 'CRICKET';
+            });
+            const featured = (liveMatches.length >= 2 ? liveMatches : sportsMetas).slice(0, 4);
+            if (featured.length === 0) return;
+            if (sub) sub.innerText = `${sportsMetas.length} Live Feeds Ready • SKTech + Cricify HD`;
+            track.innerHTML = '';
+            featured.forEach(item => {
+                const rawName = String(item.name || 'Live Match').replace(/^(🔴\s*LIVE:\s*|🔜\s*UPCOMING:\s*)/i, '').trim();
+                const isLiveNow = (item.name || '').includes('🔴');
+                const isSktech = String(item.id || '').startsWith('native:sktech:');
+                const isCricify = String(item.id || '').startsWith('native:cricify:');
+                const srcLabel = isSktech ? '⚡ SKTECH LIVE' : (isCricify ? '🔥 CRICIFY LIVE' : '🏏 LIVE HD');
+                const badgeStyle = isLiveNow
+                    ? 'background: rgba(239,68,68,0.25); color:#f87171;'
+                    : 'background: rgba(229,169,59,0.22); color:var(--gold);';
+                const vsParts = rawName.split(/\s+vs\.?\s+/i);
+                const teamsHtml = vsParts.length >= 2
+                    ? `<span class="team-name">${escapeHtml(vsParts[0].trim())}</span><span class="match-vs">VS</span><span class="team-name">${escapeHtml(vsParts.slice(1).join(' vs ').trim())}</span>`
+                    : `<span class="team-name">${escapeHtml(cleanTitle(rawName))}</span>`;
+                const desc = escapeHtml((item.description || 'Multi-Server 1080p HD Stream').replace(/^[^\w]+/, '').trim());
+                const card = document.createElement('div');
+                card.className = 'match-card focusable';
+                card.tabIndex = 0;
+                card.innerHTML = `
+                    <div class="match-badge" style="${badgeStyle}">${isLiveNow ? '● ' : '🕒 '}${srcLabel}</div>
+                    <div class="match-teams">${teamsHtml}</div>
+                    <div class="match-desc">${desc}</div>
+                    <button type="button" class="btn-match-play"><i class="fas fa-play"></i> Watch Live HD</button>
+                `;
+                card.onclick = () => openStreamPicker('tv', item.id, item.name);
+                track.appendChild(card);
+            });
+        }
         async function loadHomePageCurations() {
-            // 1. Top 10 Rail (Netflix Style) — Prioritizes Castle TV (Instant Web Playable)
-            try {
-                const res = await fetch(`${API_BASE}/catalog/movie/cnc_CastleTV_other.json`);
-                const data = await res.json();
-                const metas = Array.isArray(data?.metas) ? data.metas.slice(0, 10) : [];
-                renderTop10Rail(metas);
-                // Start Auto-Rotating Billboard with Top 5 Web-Playable Blockbusters
-                if (metas.length > 0) {
-                    startHeroRotation(metas.slice(0, 5));
-                }
-            } catch(e) {}
-            // 2. 💎 Native In-House Scrapers: HDHub4u & VegaMovies 4K Cinema Rail
-            try {
-                const [hdhubRes, vegaRes] = await Promise.allSettled([
-                    fetch(`${API_BASE}/catalog/movie/native_hdhub4u_movies.json`).then(r => r.json()),
-                    fetch(`${API_BASE}/catalog/movie/native_vegamovies_movies.json`).then(r => r.json())
-                ]);
+            // Instant shimmer placeholders so layout never jumps while rails fetch in parallel
+            renderRailSkeletons([
+                'top10-track', 'home-trending-track', 'home-sports-track',
+                'home-moviebox-track', 'home-anime-track', 'home-desiserials-track',
+                'home-radio-track', 'home-audiobooks-track'
+            ], 6);
+
+            // Gujarati rail renders immediately from local curated list
+            if (Array.isArray(dynamicGujaratiMovies) && dynamicGujaratiMovies.length > 0) {
+                renderStandardRail(dynamicGujaratiMovies.slice(0, 14), 'home-gujarati-track', 'movie', {
+                    badge1: '🦁 Gujarati', badge2: 'HLS HD', metaLabel: 'Gujarati Vault'
+                });
+            }
+
+            // Fire ALL Home rails IN PARALLEL (3x faster initial load — zero sequential waterfall!)
+            // 1. Top 10 & Hero Spotlight (Castle TV Instant Web Play)
+            fetch(`${API_BASE}/catalog/movie/cnc_CastleTV_other.json`)
+                .then(r => r.json())
+                .then(data => {
+                    const metas = Array.isArray(data?.metas) ? data.metas.slice(0, 10) : [];
+                    if (metas.length > 0) {
+                        renderTop10Rail(metas);
+                        startHeroRotation(metas.slice(0, 5));
+                    }
+                })
+                .catch(() => {});
+
+            // 2. Live Match Center + Sports Spotlight (SKTech + Cricify + 24/7 Sports)
+            fetch(`${API_BASE}/catalog/tv/native_live_sports_tv.json`)
+                .then(r => r.json())
+                .then(data => {
+                    const metas = Array.isArray(data?.metas) ? data.metas : [];
+                    if (metas.length > 0) {
+                        renderHomeLiveMatchCenter(metas);
+                        renderSportsRail(metas.slice(0, 12), 'home-sports-track');
+                    }
+                })
+                .catch(() => {});
+
+            // 3. Trending 4K Cinema (HDHub4u + VegaMovies interleaved)
+            Promise.allSettled([
+                fetch(`${API_BASE}/catalog/movie/native_hdhub4u_movies.json`).then(r => r.json()),
+                fetch(`${API_BASE}/catalog/movie/native_vegamovies_movies.json`).then(r => r.json())
+            ]).then(([hdhubRes, vegaRes]) => {
                 const hdhubMetas = (hdhubRes.status === 'fulfilled' && Array.isArray(hdhubRes.value?.metas)) ? hdhubRes.value.metas : [];
                 const vegaMetas = (vegaRes.status === 'fulfilled' && Array.isArray(vegaRes.value?.metas)) ? vegaRes.value.metas : [];
-                
                 const combinedNative = [];
                 const maxLen = Math.max(hdhubMetas.length, vegaMetas.length);
                 for (let i = 0; i < maxLen; i++) {
                     if (hdhubMetas[i]) combinedNative.push(hdhubMetas[i]);
                     if (vegaMetas[i]) combinedNative.push(vegaMetas[i]);
                 }
-                renderStandardRail(combinedNative.slice(0, 24), 'home-trending-track', 'movie');
-            } catch(e) {}
-            // 3. Live Sports Rail
-            try {
-                const res = await fetch(`${API_BASE}/catalog/tv/native_live_sports_tv.json`);
-                const data = await res.json();
-                const metas = Array.isArray(data?.metas) ? data.metas.slice(0, 8) : [];
-                renderSportsRail(metas, 'home-sports-track');
-            } catch(e) {}
-            // 4. Gujarati Cinema Rail
-            renderStandardRail(dynamicGujaratiMovies.slice(0, 12), 'home-gujarati-track', 'movie');
-            // 5. ⚔️ AniKoto Anime Universe Rail
-            try {
-                const res = await fetch(`${API_BASE}/catalog/series/native_anikoto_series.json`);
-                const data = await res.json();
-                const metas = Array.isArray(data?.metas) ? data.metas : [];
-                window.cachedAniKotoMetas = metas;
-                renderStandardRail(metas.slice(0, 16), 'home-anime-track', 'series');
-                renderAnimeGrid(metas);
-            } catch(e) {}
-            // 5b. 🍿 MovieBox OTT Blockbusters Rail
+                if (combinedNative.length > 0) {
+                    renderStandardRail(combinedNative.slice(0, 20), 'home-trending-track', 'movie', {
+                        badge1: '4K HDR', badge2: 'Dual Audio', metaLabel: 'Cinema'
+                    });
+                }
+            }).catch(() => {});
+
+            // 4. AniKoto Anime Universe
+            fetch(`${API_BASE}/catalog/series/native_anikoto_series.json`)
+                .then(r => r.json())
+                .then(data => {
+                    const metas = Array.isArray(data?.metas) ? data.metas : [];
+                    window.cachedAniKotoMetas = metas;
+                    if (metas.length > 0) {
+                        renderStandardRail(metas.slice(0, 16), 'home-anime-track', 'series', {
+                            badge1: '⚔️ Anime', badge2: '1080p HLS', metaLabel: 'Anime Series'
+                        });
+                        renderAnimeGrid(metas);
+                    }
+                })
+                .catch(() => {});
+
+            // 5. MovieBox OTT Blockbusters
             fetch(`${API_BASE}/catalog/movie/native_moviebox_movies.json`)
                 .then(r => r.json())
-                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-moviebox-track', 'movie'))
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-moviebox-track', 'movie', {
+                    badge1: '🍿 OTT HD', badge2: 'Direct Play', metaLabel: 'Blockbuster'
+                }))
                 .catch(() => {});
-            // 5c. 📺 Daily Desi Serials Rail
+
+            // 6. Daily Desi Serials
             fetch(`${API_BASE}/catalog/series/native_desiserials_series.json`)
                 .then(r => r.json())
-                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-desiserials-track', 'series'))
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 14), 'home-desiserials-track', 'series', {
+                    badge1: '📺 Serial', badge2: 'Latest Ep', metaLabel: 'Indian TV'
+                }))
                 .catch(() => {});
-            // 5d. 📻 Live Radio India FM Rail
+
+            // 7. Live Radio India FM
             fetch(`${API_BASE}/catalog/tv/native_radio_india.json`)
                 .then(r => r.json())
-                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-radio-track', 'tv'))
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-radio-track', 'tv', {
+                    badge1: '📻 LIVE FM', badge2: 'Audio', metaLabel: 'Radio India', hideRating: true
+                }))
                 .catch(() => {});
-            // 5e. 🎧 Free Audiobooks Rail
+
+            // 8. Free Audiobooks
             fetch(`${API_BASE}/catalog/series/native_audiobooks.json`)
                 .then(r => r.json())
-                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-audiobooks-track', 'series'))
+                .then(d => renderStandardRail((d?.metas || []).slice(0, 12), 'home-audiobooks-track', 'series', {
+                    badge1: '🎧 Audio', badge2: 'MP3 Free', metaLabel: 'Audiobook', hideRating: true
+                }))
                 .catch(() => {});
-            // 6. 🧩 CloudStream CS3 Engines Shelf
+
+            // 9. CloudStream CS3 Engines Shelf
             loadPluginShelf();
         }
         // ==========================================
@@ -4676,6 +4803,7 @@
         }
         function renderTop10Rail(items) {
             const track = document.getElementById('top10-track');
+            if (!track) return;
             track.innerHTML = '';
             items.forEach((item, idx) => {
                 const card = document.createElement('div');
@@ -4684,7 +4812,7 @@
                 card.innerHTML = `
                     <div class="top10-num">${idx + 1}</div>
                     <div class="top10-poster-wrap">
-                        <img src="${item.poster || BRAND_LOGO}" alt="${cleanTitle(item.name)}" loading="lazy">
+                        <img src="${item.poster || BRAND_LOGO}" alt="${escapeHtml(cleanTitle(item.name))}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
                         <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
@@ -4693,26 +4821,34 @@
                 track.appendChild(card);
             });
         }
-        function renderStandardRail(items, containerId, defaultType = 'movie') {
+        function renderStandardRail(items, containerId, defaultType = 'movie', railMeta = {}) {
             const track = document.getElementById(containerId);
             if (!track) return;
             track.innerHTML = '';
+            const badge1 = railMeta.badge1 || 'HD';
+            const badge2 = railMeta.badge2 || 'Direct';
+            const metaLabel = railMeta.metaLabel || 'Cinema';
+            const hideRating = Boolean(railMeta.hideRating);
             items.forEach(item => {
                 const card = document.createElement('div');
                 card.className = 'poster-card focusable';
                 card.tabIndex = 0;
+                const safeName = escapeHtml(cleanTitle(item.name));
+                const rightMeta = hideRating
+                    ? `<span style="color:var(--gold);">▶ Play</span>`
+                    : `<span>★ ${item.imdbRating || '8.8'}</span>`;
                 card.innerHTML = `
                     <div class="poster-image-box">
                         <div class="card-badges">
-                            <span class="badge-quality">4K HDR</span>
-                            <span class="badge-audio">Hindi</span>
+                            <span class="badge-quality">${badge1}</span>
+                            <span class="badge-audio">${badge2}</span>
                         </div>
-                        <img src="${item.poster || BRAND_LOGO}" alt="${cleanTitle(item.name)}" loading="lazy">
+                        <img src="${item.poster || BRAND_LOGO}" alt="${safeName}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
                         <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
-                    <div class="card-title">${cleanTitle(item.name)}</div>
-                    <div class="card-meta"><span>Cinema</span><span>★ ${item.imdbRating || '9.0'}</span></div>
+                    <div class="card-title">${safeName}</div>
+                    <div class="card-meta"><span>${metaLabel}</span>${rightMeta}</div>
                 `;
                 card.onclick = () => openStreamPicker(item.type || defaultType, item.id, item.name);
                 track.appendChild(card);
@@ -4726,15 +4862,23 @@
                 const card = document.createElement('div');
                 card.className = 'sports-card focusable';
                 card.tabIndex = 0;
+                const isLiveNow = (item.name || '').includes('🔴');
+                const tagHtml = isLiveNow
+                    ? '<div class="sports-live-tag"><span class="badge-live-pulse" style="background:#EF4444; color:#FFF; font-weight:800;"><i class="fas fa-circle-dot"></i> LIVE NOW</span></div>'
+                    : '<div class="sports-live-tag"><span class="badge-live-pulse" style="background:rgba(255,255,255,0.18); color:#E2E8F0;"><i class="fas fa-clock"></i> UPCOMING</span></div>';
+                const srcTag = String(item.id || '').startsWith('native:sktech:')
+                    ? '⚡ SKTech HD'
+                    : (String(item.id || '').startsWith('native:cricify:') ? '🔥 Cricify HD' : '⚡ Direct HLS');
+                const safeName = escapeHtml(cleanTitle(item.name));
                 card.innerHTML = `
                     <div class="sports-thumb-box">
-                        <div class="sports-live-tag"><span class="badge-live-pulse"><i class="fas fa-bolt"></i> LIVE</span></div>
-                        <img src="${item.poster || BRAND_LOGO}" alt="${cleanTitle(item.name)}" loading="lazy">
+                        ${tagHtml}
+                        <img src="${item.poster || BRAND_LOGO}" alt="${safeName}" loading="lazy" onerror="this.onerror=null; this.src='${BRAND_LOGO}';">
                         <div class="card-overlay-play"><i class="fas fa-play"></i></div>
                         <div class="card-play-pill"><i class="fas fa-play"></i> Watch Now</div>
                     </div>
-                    <div class="card-title">${cleanTitle(item.name)}</div>
-                    <div class="card-meta"><span>Direct Satellite</span><span style="color:var(--gold);">0ms Latency</span></div>
+                    <div class="card-title">${safeName}</div>
+                    <div class="card-meta"><span>${srcTag}</span><span style="color:var(--gold);">1080p 60FPS</span></div>
                 `;
                 card.onclick = () => openStreamPicker('tv', item.id, item.name);
                 track.appendChild(card);
@@ -8865,23 +9009,72 @@
         let heroItemsList = [];
         let heroCurrentIdx = 0;
         let heroRotationTimer = null;
+        function renderHeroDots() {
+            const dotsEl = document.getElementById('hero-dots');
+            if (!dotsEl || !heroItemsList.length) return;
+            dotsEl.innerHTML = '';
+            heroItemsList.forEach((_, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'hero-dot' + (idx === heroCurrentIdx ? ' active' : '');
+                btn.setAttribute('aria-label', `Spotlight slide ${idx + 1}`);
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    jumpToHeroSlide(idx);
+                };
+                dotsEl.appendChild(btn);
+            });
+        }
+        function jumpToHeroSlide(idx) {
+            if (!heroItemsList.length) return;
+            heroCurrentIdx = ((idx % heroItemsList.length) + heroItemsList.length) % heroItemsList.length;
+            const backdrop = document.getElementById('hero-backdrop-img');
+            if (backdrop) backdrop.style.opacity = '0.35';
+            setTimeout(() => {
+                setHeroItem(heroItemsList[heroCurrentIdx]);
+                renderHeroDots();
+                if (backdrop) backdrop.style.opacity = '1';
+            }, 220);
+        }
         function startHeroRotation(items) {
             if (!items || items.length === 0) return;
             heroItemsList = items;
             heroCurrentIdx = 0;
             setHeroItem(heroItemsList[0]);
+            renderHeroDots();
             if (heroRotationTimer) clearInterval(heroRotationTimer);
             heroRotationTimer = setInterval(() => {
                 if (document.hidden) return;
-                heroCurrentIdx = (heroCurrentIdx + 1) % heroItemsList.length;
-                const backdrop = document.getElementById('hero-backdrop-img');
-                if (backdrop) backdrop.style.opacity = '0.3';
-                setTimeout(() => {
-                    setHeroItem(heroItemsList[heroCurrentIdx]);
-                    if (backdrop) backdrop.style.opacity = '1';
-                }, 350);
+                jumpToHeroSlide(heroCurrentIdx + 1);
             }, 8000);
         }
+        function isNewerSemver(latest, current) {
+            const l = String(latest || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+            const c = String(current || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+            for (let i = 0; i < Math.max(l.length, c.length); i++) {
+                const lv = l[i] || 0, cv = c[i] || 0;
+                if (lv > cv) return true;
+                if (lv < cv) return false;
+            }
+            return false;
+        }
+        async function checkAndroidApkUpdate() {
+            try {
+                if (!window.AndroidBridge || typeof window.AndroidBridge.getAppVersion !== 'function') return;
+                const installedVer = String(window.AndroidBridge.getAppVersion() || '2.0.0').trim();
+                const res = await fetch(`${API_BASE}/api/app/latest`);
+                if (!res.ok) return;
+                const info = await res.json();
+                if (!info || !info.version || !isNewerSemver(info.version, installedVer)) return;
+                const banner = document.getElementById('android-update-banner');
+                const titleEl = document.getElementById('android-update-title');
+                const btnEl = document.getElementById('android-update-btn');
+                if (titleEl) titleEl.innerText = `New Android App Update Available: v${info.version} (You have v${installedVer})`;
+                if (btnEl && info.apkUrl) btnEl.href = info.apkUrl;
+                if (banner) banner.style.display = 'flex';
+            } catch (e) {}
+        }
+        setTimeout(checkAndroidApkUpdate, 1200);
         // ==========================================
         // 🦁 DYNAMIC GUJARATI HARVESTING
         // ==========================================
@@ -9247,17 +9440,17 @@
         // ==========================================
         function cleanTitle(raw) {
             if (!raw) return '';
-            return raw
-                .replace(/\[Hindi[^\]]*\]/gi, '')
-                .replace(/\(Hindi[^\)]*\)/gi, '')
-                .replace(/\{Hindi[^\}]*\}/gi, '')
-                .replace(/\[Gujarati[^\]]*\]/gi, '')
-                .replace(/\(Gujarati[^\)]*\)/gi, '')
-                .replace(/\{Gujarati[^\}]*\}/gi, '')
-                .replace(/\[x264[^\]]*\]/gi, '')
-                .replace(/\[WEB-DL[^\]]*\]/gi, '')
-                .replace(/480p|720p|1080p|2160p|4K|HDR/gi, '')
-                .replace(/ESub|ESubs/gi, '')
+            return String(raw)
+                .replace(/&#8211;|&ndash;/gi, '–')
+                .replace(/&#8212;|&mdash;/gi, '—')
+                .replace(/&#8217;|&#039;|&apos;/gi, "'")
+                .replace(/&amp;/gi, '&')
+                .replace(/&quot;/gi, '"')
+                .replace(/\[[^\]]*(?:Hindi|Gujarati|Tamil|Telugu|Dual|x264|x265|HEVC|WEB-DL|CLEAN|LiNE)[^\]]*\]/gi, '')
+                .replace(/\((?:Hindi|Gujarati|CLEAN|LiNE)[^\)]*\)/gi, '')
+                .replace(/\{(?:Hindi|Gujarati)[^\}]*\}/gi, '')
+                .replace(/\b(?:V2-HQ|HDTC|PreDVD|HDCAM|WEB-DL|BluRay|HEVC|x264|x265|10bit|ESub|ESubs|480p|720p|1080p|2160p|4K|HDR)\b/gi, '')
+                .replace(/[&|]\s*$/g, '')
                 .replace(/\s+/g, ' ')
                 .trim();
         }
@@ -9293,8 +9486,15 @@
             }
         }
         if ('serviceWorker' in navigator) {
+            let swRefreshing = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (swRefreshing) return;
+                swRefreshing = true;
+                window.location.reload();
+            });
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js').then((reg) => {
+                    reg.update().catch(() => {});
                     console.log('PWA ServiceWorker registered with scope:', reg.scope);
                 }).catch((err) => {
                     console.debug('ServiceWorker registration skipped:', err);

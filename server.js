@@ -5620,6 +5620,39 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    if (pathname === '/api/app/latest') {
+        try {
+            const now = Date.now();
+            if (!global._latestApkCache || (now - global._latestApkCache.ts > 900000)) {
+                const raw = await fetchTextSimple('https://api.github.com/repos/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest', 6000, 0, {
+                    'Accept': 'application/vnd.github+json',
+                    'User-Agent': 'YogeshStreamer-Bridge'
+                });
+                const j = JSON.parse(raw);
+                const version = String(j.tag_name || '').replace(/^v/i, '').trim() || '2.2.1';
+                const apkAsset = Array.isArray(j.assets) ? j.assets.find(a => a && /\.apk$/i.test(a.name || '')) : null;
+                global._latestApkCache = {
+                    ts: now,
+                    data: {
+                        version,
+                        apkUrl: apkAsset?.browser_download_url || `https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest/download/YogeshStreamer-v${version}.apk`,
+                        releaseUrl: j.html_url || 'https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest'
+                    }
+                };
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=300' });
+            res.end(JSON.stringify(global._latestApkCache.data));
+        } catch (e) {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({
+                version: '2.2.1',
+                apkUrl: 'https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/download/v2.2.1/YogeshStreamer-v2.2.1.apk',
+                releaseUrl: 'https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest'
+            }));
+        }
+        return;
+    }
+
     if (pathname === '/api/plugins' || pathname === '/api/extensions') {
         try {
             const localPlugins = path.join(__dirname, 'plugins.json');
