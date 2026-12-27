@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.0 (Android; LeanbackTV)"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.1 (Android; LeanbackTV)"
         }
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
@@ -308,6 +308,6 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.2.0"
+        fun getAppVersion(): String = "2.2.1"
     }
 }

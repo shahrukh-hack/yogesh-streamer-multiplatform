@@ -243,9 +243,14 @@ class ExoPlayerActivity : ComponentActivity() {
     }
 
     private fun makePillButton(label: String, onClick: () -> Unit): TextView {
-        val bg = GradientDrawable().apply {
+        val normalBg = GradientDrawable().apply {
             setColor(Color.parseColor("#CC162036"))
             setStroke(2, Color.parseColor("#99FFD700"))
+            cornerRadius = 18f
+        }
+        val focusedBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#FFD700"))
+            setStroke(3, Color.WHITE)
             cornerRadius = 18f
         }
         return TextView(this).apply {
@@ -253,7 +258,7 @@ class ExoPlayerActivity : ComponentActivity() {
             setTextColor(Color.parseColor("#FFD700"))
             textSize = 13f
             setPadding(24, 12, 24, 12)
-            background = bg
+            background = normalBg
             isFocusable = true
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(
@@ -261,6 +266,12 @@ class ExoPlayerActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 setMargins(8, 0, 8, 0)
+            }
+            setOnFocusChangeListener { v, hasFocus ->
+                background = if (hasFocus) focusedBg else normalBg
+                setTextColor(if (hasFocus) Color.parseColor("#070A12") else Color.parseColor("#FFD700"))
+                val targetScale = if (hasFocus) 1.12f else 1.0f
+                v.animate().scaleX(targetScale).scaleY(targetScale).setDuration(120).start()
             }
             setOnClickListener { onClick() }
         }
@@ -494,18 +505,57 @@ class ExoPlayerActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val exo = player
         if (exo != null) {
+            val hudVisible = playerView.isControllerFullyVisible
             when (keyCode) {
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (exo.isPlaying) exo.pause() else exo.play()
+                    playerView.showController()
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                     exo.seekTo((exo.currentPosition + 10_000L).coerceAtLeast(0L))
+                    Toast.makeText(this, "⏩ +10s", Toast.LENGTH_SHORT).show()
                     return true
                 }
                 KeyEvent.KEYCODE_MEDIA_REWIND -> {
                     exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
+                    Toast.makeText(this, "⏪ -10s", Toast.LENGTH_SHORT).show()
                     return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (!hudVisible) {
+                        playerView.showController()
+                        hudBar.visibility = View.VISIBLE
+                        serverBtn.requestFocus()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (!hudVisible) {
+                        playerView.showController()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    if (!hudVisible) {
+                        exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
+                        Toast.makeText(this, "⏪ -10s", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (!hudVisible) {
+                        exo.seekTo((exo.currentPosition + 10_000L).coerceAtLeast(0L))
+                        Toast.makeText(this, "⏩ +10s", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (!hudVisible) {
+                        if (exo.isPlaying) exo.pause() else exo.play()
+                        playerView.showController()
+                        return true
+                    }
                 }
             }
         }
