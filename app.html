@@ -5681,8 +5681,8 @@
         function isIosBrowserWithoutDash() {
             const ua = navigator.userAgent || '';
             const isIOS = /iPhone|iPod|iPad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-            if (!isIOS) return false;
-            return typeof MediaSource === 'undefined' || !(typeof shaka !== 'undefined' && shaka.Player && shaka.Player.isBrowserSupported());
+            // iOS / iPadOS WebKit never supports ClearKey EME (org.w3.clearkey), even when ManagedMediaSource exists
+            return isIOS;
         }
 
         function classifyStreamMeta(s) {
@@ -6944,7 +6944,8 @@
                 const aBtn = document.getElementById('btn-player-audio-only');
                 if (aBtn) { aBtn.style.color = 'var(--gold)'; aBtn.style.borderColor = 'var(--gold)'; aBtn.style.background = 'rgba(229, 169, 59, 0.25)'; }
             }
-            if (Hls.isSupported() && !isDirectFile && (url.includes('.m3u8') || url.includes('/proxy/stream/playlist') || !isDirectFile)) {
+            const preferNativeAppleHls = isIosBrowserWithoutDash() && !isDirectFile && Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+            if (!preferNativeAppleHls && Hls.isSupported() && !isDirectFile && (url.includes('.m3u8') || url.includes('/proxy/stream/playlist') || !isDirectFile)) {
                 currentHlsEngine = new Hls({
                     enableWorker: true,
                     lowLatencyMode: true,
@@ -6980,7 +6981,7 @@
                     if (data.fatal) {
                         switch (data.type) {
                             case Hls.ErrorTypes.NETWORK_ERROR:
-                                if ((data.details === 'manifestLoadError' || hlsNetworkRetries === 0) && currentPlayingUrl && !currentPlayingUrl.includes('/proxy/stream') && currentPlayingUrl.startsWith('http')) {
+                                if ((data.details === 'manifestLoadError' || hlsNetworkRetries === 0) && currentPlayingUrl && !currentPlayingUrl.includes('/proxy/stream') && !currentPlayingUrl.includes('/api/ios-hls/') && currentPlayingUrl.startsWith('http')) {
                                     const proxiedFallback = `${API_BASE}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(currentPlayingUrl)}`;
                                     console.warn('HLS CORS/Network block detected — auto-routing via CORS proxy:', proxiedFallback);
                                     hlsNetworkRetries++;
@@ -7017,10 +7018,19 @@
                 });
             } else {
                 video.src = url;
-                video.addEventListener('loadedmetadata', applyResume, { once: true });
+                video.load();
+                video.addEventListener('loadedmetadata', () => {
+                    applyResume();
+                    video.play().catch(() => {
+                        video.muted = true;
+                        video.play().then(() => {
+                            showToast('Live stream playing muted — tap 🔊 to unmute', 'fa-volume-xmark');
+                        }).catch(() => {});
+                    });
+                }, { once: true });
                 video.addEventListener('error', () => {
                     if (activeStreamList && activeStreamList.length > 1) {
-                        const nextIdx = activeStreamList.findIndex((s, i) => i > activeStreamIndex && (!isIosBrowserWithoutDash() || (s.url && s.url.toLowerCase().includes('.m3u8'))));
+                        const nextIdx = activeStreamList.findIndex((s, i) => i > activeStreamIndex && classifyStreamMeta(s).isWeb);
                         if (nextIdx !== -1) {
                             showToast('Server offline — switching to next working stream...', 'fa-server');
                             launchCinemaPlayer(activeStreamList[nextIdx].url, activeStreamTitle, activeStreamList, nextIdx);

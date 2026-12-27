@@ -685,12 +685,20 @@ async function getLiveDomains() {
 const iosHlsRelays = new Map();
 const MAX_IOS_HLS_RELAYS = 2;
 
-function stripDashMpdToSingleQuality(xml, mpdUrl) {
+function stripDashMpdToSingleQuality(xml, mpdUrl, relayId) {
     if (!xml || typeof xml !== 'string') return '';
-    const baseUrl = mpdUrl.replace(/[^/]*(\?.*)?$/, '');
-    let out = xml;
-    if (!/<MPD[^>]*>[\s\r\n]*<BaseURL>\s*https?:\/\//i.test(out)) {
-        out = out.replace(/(<MPD[^>]*>)/i, `$1\n<BaseURL>${baseUrl}</BaseURL>`);
+    const existingBaseM = xml.match(/<BaseURL>\s*(https?:\/\/[^<\s]+)\s*<\/BaseURL>/i);
+    const upstreamBase = (existingBaseM ? existingBaseM[1] : mpdUrl).replace(/[^/]*(\?.*)?$/, '');
+    const relay = iosHlsRelays.get(relayId);
+    if (relay) relay.upstreamBase = upstreamBase;
+
+    const localBase = `http://127.0.0.1:${PORT}/api/ios-hls/up/${relayId}/`;
+    let out = xml.replace(/<BaseURL>[\s\S]*?<\/BaseURL>/gi, '');
+    out = out.replace(/(<MPD[^>]*>)/i, `$1\n<BaseURL>${localBase}</BaseURL>`);
+    // Rewrite any absolute upstream URLs inside media/initialization attributes to loopback proxy
+    if (upstreamBase.startsWith('http')) {
+        const escapedBase = upstreamBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        out = out.replace(new RegExp(escapedBase, 'g'), localBase);
     }
     out = out.replace(/<AdaptationSet\b[\s\S]*?<\/AdaptationSet>/gi, (block) => {
         const reps = [...block.matchAll(/<Representation\b[\s\S]*?<\/Representation>/gi)];
@@ -723,7 +731,7 @@ function ensureIosHlsRelay(mpdUrl, keyHex) {
     const cleanKey = String(keyHex || '').replace(/[^0-9a-f]/gi, '');
     const relayId = crypto.createHash('sha1').update(`${mpdUrl}|${cleanKey}`).digest('hex').slice(0, 14);
     let relay = iosHlsRelays.get(relayId);
-    if (relay && relay.proc && relay.proc.exitCode === null) {
+    if (relay && !relay.failed && relay.proc && relay.proc.exitCode === null) {
         relay.lastAccess = Date.now();
         return relay;
     }
@@ -740,24 +748,29 @@ function ensureIosHlsRelay(mpdUrl, keyHex) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ys_ios_hls_${relayId}_`));
     const m3u8Path = path.join(dir, 'index.m3u8');
     const localMpdUrl = `http://127.0.0.1:${PORT}/api/ios-hls/mpd/${relayId}.mpd`;
-    relay = { id: relayId, mpdUrl, keyHex: cleanKey, dir, m3u8Path, lastAccess: Date.now(), proc: null };
+    const upstreamBase = mpdUrl.replace(/[^/]*(\?.*)?$/, '');
+    relay = { id: relayId, mpdUrl, upstreamBase, keyHex: cleanKey, dir, m3u8Path, lastAccess: Date.now(), proc: null, failed: false, upstreamError: null };
     iosHlsRelays.set(relayId, relay);
 
     const args = [
         '-y', '-loglevel', 'warning',
         '-cenc_decryption_key', cleanKey,
         '-i', localMpdUrl,
+        '-map', '0:v:0?',
+        '-map', '0:a:0?',
         '-c', 'copy',
         '-f', 'hls',
         '-hls_time', '2',
         '-hls_list_size', '6',
-        '-hls_flags', 'delete_segments+append_list',
+        '-hls_flags', 'delete_segments+append_list+independent_segments',
         m3u8Path
     ];
     try {
         relay.proc = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'ignore', 'ignore'] });
-        relay.proc.on('error', () => stopIosHlsRelay(relayId));
+        relay.proc.on('error', () => { relay.failed = true; stopIosHlsRelay(relayId); });
+        relay.proc.on('exit', () => { relay.failed = true; });
     } catch (e) {
+        relay.failed = true;
         stopIosHlsRelay(relayId);
         throw e;
     }
@@ -5625,10 +5638,52 @@ const server = http.createServer(async (req, res) => {
         try {
             const rawXml = await fetchTextSimple(relay.mpdUrl, 8000);
             res.writeHead(200, { 'Content-Type': 'application/dash+xml; charset=utf-8', 'Cache-Control': 'no-cache' });
-            res.end(stripDashMpdToSingleQuality(rawXml, relay.mpdUrl));
+            res.end(stripDashMpdToSingleQuality(rawXml, relay.mpdUrl, relayId));
         } catch (e) {
+            relay.upstreamError = e.message || 'Upstream MPD error';
             res.writeHead(502); res.end('Upstream MPD error');
         }
+        return;
+    }
+
+    // Internal loopback-only HTTPS segment proxy so static ffmpeg-static never hangs in glibc DNS/GnuTLS
+    if (pathname.startsWith('/api/ios-hls/up/')) {
+        const remoteAddr = String(req.socket?.remoteAddress || '');
+        if (!remoteAddr.includes('127.0.0.1') && remoteAddr !== '::1') {
+            res.writeHead(403); res.end('Loopback only'); return;
+        }
+        const rest = req.url.slice('/api/ios-hls/up/'.length);
+        const slashIdx = rest.indexOf('/');
+        if (slashIdx <= 0) { res.writeHead(400); res.end(); return; }
+        const relayId = rest.slice(0, slashIdx).replace(/[^a-z0-9]/gi, '');
+        const relPath = rest.slice(slashIdx + 1);
+        const relay = iosHlsRelays.get(relayId);
+        if (!relay || !relay.upstreamBase || !relPath || relPath.includes('..')) {
+            res.writeHead(404); res.end(); return;
+        }
+        relay.lastAccess = Date.now();
+        const targetSegUrl = relay.upstreamBase + relPath;
+        const parsedUp = url.parse(targetSegUrl);
+        const client = parsedUp.protocol === 'https:' ? https : http;
+        const upReq = client.get(targetSegUrl, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': '*/*'
+            },
+            timeout: 8000
+        }, (upRes) => {
+            const hdrs = { 'Content-Type': upRes.headers['content-type'] || 'application/octet-stream' };
+            if (upRes.headers['content-length']) hdrs['Content-Length'] = upRes.headers['content-length'];
+            res.writeHead(upRes.statusCode || 502, hdrs);
+            upRes.pipe(res);
+        });
+        upReq.on('error', () => {
+            if (!res.headersSent) { res.writeHead(502); res.end(); }
+        });
+        upReq.on('timeout', () => {
+            upReq.destroy();
+            if (!res.headersSent) { res.writeHead(504); res.end(); }
+        });
         return;
     }
 
@@ -5651,7 +5706,7 @@ const server = http.createServer(async (req, res) => {
         try {
             const relay = ensureIosHlsRelay(mpdUrl, keyHex);
             relay.lastAccess = Date.now();
-            for (let i = 0; i < 48; i++) {
+            for (let i = 0; i < 40; i++) {
                 if (fs.existsSync(relay.m3u8Path)) {
                     const txt = fs.readFileSync(relay.m3u8Path, 'utf8');
                     if (txt.includes('#EXTINF')) {
@@ -5665,10 +5720,15 @@ const server = http.createServer(async (req, res) => {
                         return;
                     }
                 }
-                if (relay.proc && relay.proc.exitCode !== null) break;
-                await new Promise(r => setTimeout(r, 250));
+                if (relay.failed || relay.upstreamError || (relay.proc && relay.proc.exitCode !== null)) {
+                    stopIosHlsRelay(relay.id);
+                    res.writeHead(502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+                    res.end(relay.upstreamError || 'Upstream stream unavailable');
+                    return;
+                }
+                await new Promise(r => setTimeout(r, 200));
             }
-            res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '2' });
+            res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '2', 'Access-Control-Allow-Origin': '*' });
             res.end('HLS relay starting, please retry');
         } catch (e) {
             res.writeHead(500, { 'Content-Type': 'text/plain' });
