@@ -3291,7 +3291,7 @@
         // 🔒 FAMILY PIN LOGIC
         // ==========================================
         function checkInitialPin() {
-            const unlocked = sessionStorage.getItem(PIN_STORAGE_KEY);
+            const unlocked = localStorage.getItem(PIN_STORAGE_KEY) || sessionStorage.getItem(PIN_STORAGE_KEY);
             if (unlocked !== 'true') {
                 document.getElementById('pin-lock-modal').classList.add('open');
             }
@@ -3334,6 +3334,8 @@
                 ok = (candidate === DEFAULT_PIN);
             }
             if (ok) {
+                localStorage.setItem(PIN_STORAGE_KEY, 'true');
+                localStorage.setItem('y_streamer_saved_pin_v2', candidate);
                 sessionStorage.setItem(PIN_STORAGE_KEY, 'true');
                 sessionStorage.setItem('y_streamer_session_pin', candidate);
                 document.getElementById('pin-lock-modal').classList.remove('open');
@@ -3348,7 +3350,10 @@
             }
         }
         function lockApp() {
+            localStorage.removeItem(PIN_STORAGE_KEY);
+            localStorage.removeItem('y_streamer_saved_pin_v2');
             sessionStorage.removeItem(PIN_STORAGE_KEY);
+            sessionStorage.removeItem('y_streamer_session_pin');
             closeSettingsModal();
             document.getElementById('pin-lock-modal').classList.add('open');
         }

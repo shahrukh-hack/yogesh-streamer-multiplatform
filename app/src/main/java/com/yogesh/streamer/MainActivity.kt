@@ -1,9 +1,12 @@
 package com.yogesh.streamer
 
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -24,9 +27,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import com.yogesh.streamer.core.audio.StartupAudioManager
 
 class MainActivity : ComponentActivity() {
 
@@ -39,10 +42,10 @@ class MainActivity : ComponentActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fullscreenContainer: FrameLayout? = null
-    private var hasPlayedAudio = false
     private var mainFrameFailed = false
     private var pageReady = false
     private var retryAttempts = 0
+    private var lastBackExitPromptMs = 0L
     private val maxRetryAttempts = 10
     private val retryIntervalMs = 3000L
     private val loadWatchdogTimeoutMs = 15000L
@@ -51,6 +54,18 @@ class MainActivity : ComponentActivity() {
     private var loadWatchdogRunnable: Runnable? = null
 
     private val targetUrl = "https://yogesh-streamer-bridge.onrender.com/app"
+
+    private fun isTelevisionDevice(): Boolean {
+        return try {
+            val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+            val isTvUiMode = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+            val hasLeanback = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            val noTouchscreen = !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+            isTvUiMode || hasLeanback || noTouchscreen
+        } catch (t: Throwable) {
+            false
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,17 +178,35 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (customView != null) {
-                    hideCustomView()
-                } else if (webView?.canGoBack() == true) {
-                    webView?.goBack()
-                } else {
-                    finish()
-                }
+                handleSmartBackPress()
             }
         })
 
         startInitialLoad(createdWebView)
+    }
+
+    private fun handleSmartBackPress() {
+        if (customView != null) {
+            hideCustomView()
+            return
+        }
+        val wv = webView
+        if (wv == null || !pageReady) {
+            finish()
+            return
+        }
+        wv.evaluateJavascript("(function(){ return (typeof window.handleNativeBack === 'function') ? window.handleNativeBack() : 'exit'; })()") { raw ->
+            val result = raw?.trim()?.replace("\"", "") ?: "exit"
+            if (result != "handled") {
+                val now = System.currentTimeMillis()
+                if (now - lastBackExitPromptMs < 2200L) {
+                    finish()
+                } else {
+                    lastBackExitPromptMs = now
+                    Toast.makeText(this, "Press Back again to exit Yogesh Streamer", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     private fun createSafeWebView(): WebView? {
@@ -297,6 +330,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView(wv: WebView) {
+        val deviceTag = if (isTelevisionDevice()) "(Android; AndroidTV; LeanbackTV)" else "(Android; Mobile)"
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -310,7 +344,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.3 (Android; LeanbackTV)"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.3.0 $deviceTag"
         }
         // NOTE: Do NOT call wv.setLayerType(View.LAYER_TYPE_HARDWARE, null) on WebView!
         // The window is already hardware-accelerated; forcing an offscreen hardware layer
@@ -462,14 +496,8 @@ class MainActivity : ComponentActivity() {
                 return super.onKeyDown(keyCode, event)
             }
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B -> {
-                if (customView != null) {
-                    hideCustomView()
-                    return true
-                }
-                if (webView?.canGoBack() == true) {
-                    webView?.goBack()
-                    return true
-                }
+                handleSmartBackPress()
+                return true
             }
         }
         return super.onKeyDown(keyCode, event)
@@ -487,10 +515,6 @@ class MainActivity : ComponentActivity() {
             webView?.requestFocus()
         }
         setImmersiveMode()
-        if (!hasPlayedAudio) {
-            hasPlayedAudio = true
-            StartupAudioManager.playStartupAudio(this)
-        }
     }
 
     override fun onDestroy() {
@@ -531,6 +555,9 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.2.3"
+        fun isTv(): Boolean = isTelevisionDevice()
+
+        @JavascriptInterface
+        fun getAppVersion(): String = "2.3.0"
     }
 }

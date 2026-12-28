@@ -12,8 +12,8 @@ android {
         applicationId = "com.yogesh.streamer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 223
-        versionName = "2.2.3"
+        versionCode = 230
+        versionName = "2.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
