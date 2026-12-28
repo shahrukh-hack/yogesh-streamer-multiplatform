@@ -5616,7 +5616,34 @@ const nativeWebSeriesCatalog = {
                     { name: 'skip', isRequired: false }
                 ]
             };
-            const finalCatalogs = [nativeSportsCatalog, nativeWebSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
+const native9kGujaratiCatalog = {
+                type: 'movie',
+                id: 'native_9kmovies_gujarati',
+                name: '🎬 9kMovies Gujarati (Fast Direct HD)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+const native9kMoviesCatalog = {
+                type: 'movie',
+                id: 'native_9kmovies_movies',
+                name: '🎬 9kMovies Cinema (Bollywood, Dual-Audio & Gujarati)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+const nativeSouthFreakCatalog = {
+                type: 'movie',
+                id: 'native_southfreak_movies',
+                name: '🔥 SouthFreak (South Hindi Dubbed & Bollywood)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+            const finalCatalogs = [nativeSportsCatalog, nativeWebSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, native9kGujaratiCatalog, native9kMoviesCatalog, nativeSouthFreakCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
             cachedManifest = {
                 id: 'org.yogeshstreamer.addon',
                 version: '1.2.1',
@@ -7088,6 +7115,34 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        if (rawId.startsWith('native:9k:')) {
+            let result = await getNative9kMoviesStreams(rawId);
+            if (!result?.streams?.length) {
+                const postUrl = decodeB64Url(rawId.slice('native:9k:'.length)) || '';
+                const fallbackSlug = postUrl.replace(/\/+$/, '').split('/').pop() || '';
+                if (fallbackSlug) {
+                    result = await resolveByTitleMultiEngine(fallbackSlug, false);
+                }
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result || { streams: [] }));
+            return;
+        }
+
+        if (rawId.startsWith('native:sf:')) {
+            let result = await getNativeSouthFreakStreams(rawId);
+            if (!result?.streams?.length) {
+                const postUrl = decodeB64Url(rawId.slice('native:sf:'.length)) || '';
+                const fallbackSlug = postUrl.replace(/\/+$/, '').split('/').pop() || '';
+                if (fallbackSlug) {
+                    result = await resolveByTitleMultiEngine(fallbackSlug, false);
+                }
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result || { streams: [] }));
+            return;
+        }
+
         if (rawId.startsWith('native:hdhub:')) {
             const slug = rawId.replace('native:hdhub:', '');
             let result = await getNativeHDHub4uStreams(slug, host);
@@ -7424,8 +7479,39 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        if (pathname.includes('native_9kmovies_gujarati')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNative9kMoviesCatalog('gujarati', searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_9kmovies_movies')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNative9kMoviesCatalog('movies', searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_southfreak_movies')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNativeSouthFreakCatalog(searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_gujarati_movies') || pathname.includes('native_gujarati_vault')) {
-            const rawMetas = getNativeGujaratiCatalog();
+            const baseMetas = getNativeGujaratiCatalog();
+            let nineKMetas = [];
+            try { nineKMetas = await getNative9kMoviesCatalog('gujarati'); } catch (e) {}
+            const seenGuj = new Set();
+            const rawMetas = [];
+            for (const m of [...nineKMetas, ...baseMetas]) {
+                if (m && m.id && !seenGuj.has(m.id)) {
+                    seenGuj.add(m.id);
+                    rawMetas.push(m);
+                }
+            }
             const metas = filterCatalogByQuery(rawMetas, pathname);
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ metas }));
@@ -7758,6 +7844,60 @@ const server = http.createServer(async (req, res) => {
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: item || null }));
+            return;
+        }
+        // 🎬 Native 9kMovies Meta Resolver
+        if (decodedMetaPath.includes('native:9k:')) {
+            const encoded9k = decodedMetaPath.split('native:9k:')[1].replace(/\.json$/, '');
+            const fullId9k = `native:9k:${encoded9k}`;
+            let pool9k = [...(cached9kGujarati || []), ...(cached9kMovies || [])];
+            let item9k = pool9k.find(m => m.id === fullId9k);
+            if (!item9k) {
+                const [gujList, movList] = await Promise.all([
+                    getNative9kMoviesCatalog('gujarati').catch(() => []),
+                    getNative9kMoviesCatalog('movies').catch(() => [])
+                ]);
+                item9k = [...gujList, ...movList].find(m => m.id === fullId9k);
+            }
+            if (!item9k) {
+                const decodedUrl = decodeB64Url(encoded9k) || '';
+                const slugTitle = decodedUrl.replace(/\/+$/, '').split('/').pop()?.replace(/-/g, ' ').trim() || '9kMovies Title';
+                item9k = {
+                    id: fullId9k,
+                    name: slugTitle,
+                    type: 'movie',
+                    poster: BRAND_LOGO,
+                    background: BRAND_LOGO,
+                    description: `${slugTitle} • 9kMovies Direct HD (UploadFlix + HubCloud + GDFlix)`
+                };
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: item9k }));
+            return;
+        }
+        // 🔥 Native SouthFreak Meta Resolver
+        if (decodedMetaPath.includes('native:sf:')) {
+            const encodedSf = decodedMetaPath.split('native:sf:')[1].replace(/\.json$/, '');
+            const fullIdSf = `native:sf:${encodedSf}`;
+            let itemSf = (cachedSouthFreak || []).find(m => m.id === fullIdSf);
+            if (!itemSf) {
+                const sfList = await getNativeSouthFreakCatalog().catch(() => []);
+                itemSf = sfList.find(m => m.id === fullIdSf);
+            }
+            if (!itemSf) {
+                const decodedUrl = decodeB64Url(encodedSf) || '';
+                const slugTitle = decodedUrl.replace(/\/+$/, '').split('/').pop()?.replace(/-/g, ' ').trim() || 'SouthFreak Title';
+                itemSf = {
+                    id: fullIdSf,
+                    name: slugTitle,
+                    type: 'movie',
+                    poster: BRAND_LOGO,
+                    background: BRAND_LOGO,
+                    description: `${slugTitle} • SouthFreak Direct HD (UploadFlix + HubCloud + GDFlix)`
+                };
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: itemSf }));
             return;
         }
         if (pathname.includes('native:hdhub:')) {

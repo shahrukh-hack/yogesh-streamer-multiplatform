@@ -3571,7 +3571,9 @@
                     <select id="movies-source-select" class="source-select focusable" tabindex="0" onchange="changeMoviesSource(this.value)">
                         <option value="cnc_CastleTV_other" selected>🏰 Castle Movies (Instant In-Browser HLS • Movies Only)</option>
                         <option value="native_moviebox_movies">🍿 MovieBox Movies (Netflix / Prime / Bollywood • Direct MP4)</option>
-                        <option value="ALL">🌐 All Movie Engines (Castle + MovieBox + MoviesDrive + HDHub4u)</option>
+                        <option value="ALL">🌐 All Movie Engines (Castle + MovieBox + 9kMovies + SouthFreak + MoviesDrive + HDHub4u)</option>
+                        <option value="native_9kmovies_movies">🎬 Native 9kMovies (Gujarati, Bollywood & Dual-Audio Direct)</option>
+                        <option value="native_southfreak_movies">🔥 Native SouthFreak (South Hindi Dubbed & Bollywood)</option>
                         <option value="native_moviesdrive_movies">💎 Native MoviesDrive (High-Speed Cloud R2 • Dual Audio & Gujarati)</option>
                         <option value="native_uhdmovies_movies">👑 Native UHDMovies 4K HDR (2160p HEVC Dual-Audio)</option>
                         <option value="native_hdhub4u_movies">💎 Native HDHub4u 4K (Ultra HD MKV • Multi-Audio)</option>
@@ -3788,6 +3790,7 @@
                     <span style="font-size: 12px; font-weight: 700; color: var(--text-sub);">Catalog:</span>
                     <select id="gujarati-source-select" class="source-select focusable" tabindex="0" onchange="changeGujaratiSource(this.value)">
                         <option value="ALL">🌟 All Sources</option>
+                        <option value="NINEK">🎬 9kMovies Gujarati (Fast Direct)</option>
                         <option value="MDRIVE">💎 MoviesDrive Cloud (Direct R2)</option>
                         <option value="BFLIX">🔥 BollyFlix (Verified HLS)</option>
                         <option value="CASTLE">🍿 Castle TV (In-App HLS)</option>
@@ -5399,6 +5402,8 @@
                     ? [
                         { type: 'movie', id: 'cnc_CastleTV_other' },
                         { type: 'movie', id: 'native_moviebox_movies' },
+                        { type: 'movie', id: 'native_9kmovies_movies' },
+                        { type: 'movie', id: 'native_southfreak_movies' },
                         { type: 'movie', id: 'native_moviesdrive_movies' },
                         { type: 'movie', id: 'native_hdhub4u_movies' },
                         { type: 'movie', id: 'native_vegamovies_movies' }
@@ -6114,6 +6119,14 @@
                     })
                     .catch(() => {}),
                 fetch(`${API_BASE}/catalog/movie/native_moviesdrive_movies/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/movie/native_9kmovies_movies/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/movie/native_southfreak_movies/search=${encQ}.json`)
                     .then(r => r.json())
                     .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
                     .catch(() => {}),
@@ -8683,6 +8696,7 @@
             const id = item.id || '';
             const idLow = id.toLowerCase();
             const descLow = (item.description || '').toLowerCase();
+            if (source === 'NINEK') return id.startsWith('native:9k:') || descLow.includes('9kmovies');
             if (source === 'MDRIVE') return idLow.includes('mdrive') || descLow.includes('moviesdrive') || idLow.includes('moviesdrive');
             if (source === 'BFLIX') return descLow.includes('bollyflix discovery');
             if (source === 'CASTLE') return id.includes('CastleTV') || id.includes('Q2FzdGxlVFY') || id.startsWith('native:castle:');
@@ -8696,6 +8710,7 @@
             const list = allLoadedGujarati || [];
             const labels = {
                 ALL: `🌟 All Sources (${list.length})`,
+                NINEK: `🎬 9kMovies Gujarati (${list.filter(i => isGujaratiSourceMatch(i, 'NINEK')).length})`,
                 MDRIVE: `💎 MoviesDrive Cloud (${list.filter(i => isGujaratiSourceMatch(i, 'MDRIVE')).length})`,
                 BFLIX: `🔥 BollyFlix Verified HLS (${list.filter(i => isGujaratiSourceMatch(i, 'BFLIX')).length})`,
                 CASTLE: `🍿 Castle TV HLS (${list.filter(i => isGujaratiSourceMatch(i, 'CASTLE')).length})`,
@@ -10280,8 +10295,9 @@
                 initGujaratiLibrary();
             }
             const seenIds = new Set(dynamicGujaratiMovies.map(g => g.id));
-            // Rate-limit-safe: query ONLY our 4 server-cached native catalogs once per session (zero burst!)
+            // Rate-limit-safe: query ONLY our 5 server-cached native catalogs once per session (zero burst!)
             const endpoints = [
+                `${API_BASE}/catalog/movie/native_9kmovies_gujarati.json`,
                 `${API_BASE}/catalog/movie/native_moviesdrive_movies/search=gujarati.json`,
                 `${API_BASE}/catalog/movie/cnc_CastleTV_other/search=gujarati.json`,
                 `${API_BASE}/catalog/movie/native_bollyflix_gujarati.json`,
