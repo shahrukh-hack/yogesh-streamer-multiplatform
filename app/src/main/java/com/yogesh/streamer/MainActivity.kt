@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
     private var fullscreenContainer: FrameLayout? = null
     private var mainFrameFailed = false
     private var pageReady = false
+    @Volatile
+    private var isWebInputFocused = false
+    @Volatile
+    private var isUpdatingApk = false
     private var retryAttempts = 0
     private var lastBackExitPromptMs = 0L
     private val maxRetryAttempts = 10
@@ -52,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private val retryHandler = Handler(Looper.getMainLooper())
     private var pendingRetryRunnable: Runnable? = null
     private var loadWatchdogRunnable: Runnable? = null
+    private val isTvDevice: Boolean by lazy { isTelevisionDevice() }
 
     private val targetUrl = "https://yogesh-streamer-bridge.onrender.com/app"
 
@@ -344,7 +349,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.3.0 $deviceTag"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.4.0 $deviceTag"
         }
         // NOTE: Do NOT call wv.setLayerType(View.LAYER_TYPE_HARDWARE, null) on WebView!
         // The window is already hardware-accelerated; forcing an offscreen hardware layer
@@ -485,16 +490,54 @@ class MainActivity : ComponentActivity() {
         setImmersiveMode()
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        // Spatial navigation support for Smart TV Remotes
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (splashOverlay.visibility == View.VISIBLE) {
-                    retryNowManually()
+    private fun mapTvKeyName(keyCode: Int): String? = when (keyCode) {
+        KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "Enter"
+        KeyEvent.KEYCODE_MENU -> "Menu"
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> (keyCode - KeyEvent.KEYCODE_0).toString()
+        else -> null
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val keyCode = event.keyCode
+        // Handle Retry from Splash Screen with TV Remote OK
+        if (splashOverlay.visibility == View.VISIBLE &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) retryNowManually()
+            return true
+        }
+
+        // Intercept TV Remote D-pad & OK BEFORE Chromium WebView's own spatial focus engine
+        // so WebView never double-jumps or swallows DPAD_CENTER presses.
+        if (isTvDevice && pageReady && customView == null && splashOverlay.visibility != View.VISIBLE) {
+            val mappedKey = mapTvKeyName(keyCode)
+            if (mappedKey != null) {
+                val shouldIntercept = if (isWebInputFocused) {
+                    // While typing in Search input, let IME/input handle typing keys, but allow D-pad Down to exit into results
+                    keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                } else {
+                    true
+                }
+                if (shouldIntercept) {
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        webView?.evaluateJavascript(
+                            "(function(){ if(typeof window.handleAndroidTvKey==='function'){ window.handleAndroidTvKey('$mappedKey'); } })()",
+                            null
+                        )
+                    }
                     return true
                 }
-                return super.onKeyDown(keyCode, event)
             }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        when (keyCode) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B -> {
                 handleSmartBackPress()
                 return true
@@ -555,9 +598,43 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun isTv(): Boolean = isTelevisionDevice()
+        fun setInputFocused(focused: Boolean) {
+            isWebInputFocused = focused
+        }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.3.0"
+        fun installApkUpdate(downloadUrl: String) {
+            if (isUpdatingApk) {
+                runOnUiThread {
+                    Toast.makeText(context, "Update download already in progress...", Toast.LENGTH_SHORT).show()
+                }
+                return
+            }
+            isUpdatingApk = true
+            Thread {
+                try {
+                    com.yogesh.streamer.core.updater.AppUpdater.downloadAndInstallApkSync(
+                        context = this@MainActivity,
+                        optionalUrl = downloadUrl
+                    ) { pct, msg ->
+                        runOnUiThread {
+                            val safeMsg = org.json.JSONObject.quote(msg)
+                            webView?.evaluateJavascript(
+                                "(function(){ if(typeof window.onNativeUpdateProgress==='function'){ window.onNativeUpdateProgress($pct, $safeMsg); } })()",
+                                null
+                            )
+                        }
+                    }
+                } finally {
+                    isUpdatingApk = false
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun isTv(): Boolean = isTvDevice
+
+        @JavascriptInterface
+        fun getAppVersion(): String = "2.4.0"
     }
 }

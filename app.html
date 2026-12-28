@@ -98,19 +98,29 @@
         /* ========================================== */
         /* 📺 10-FOOT NETFLIX-STYLE ANDROID TV MODE   */
         /* ========================================== */
-        #tv-sidebar {
+        #tv-sidebar,
+        #tv-remote-hint {
             display: none;
         }
         body.tv-mode {
-            padding-bottom: 32px !important;
-            font-size: 16px;
+            padding-bottom: 36px !important;
+            font-size: 14px;
+            background: #070A12 !important;
+        }
+        /* Eliminate GPU-heavy blur filters on Android TV / FireStick WebViews for crisp 60fps */
+        body.tv-mode *,
+        body.tv-low-gpu * {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
         }
         body.tv-mode header,
         body.tv-mode .bottom-nav-bar,
         body.tv-mode #btn-pwa-install,
-        body.tv-mode .home-quick-portals {
+        body.tv-mode .home-quick-portals,
+        body.tv-mode .brand-portals-grid {
             display: none !important;
         }
+        /* Compact Netflix-style Left TV Sidebar — all 11 items fit comfortably inside 540px TV height */
         body.tv-mode #tv-sidebar {
             display: flex;
             flex-direction: column;
@@ -118,42 +128,42 @@
             top: 0;
             left: 0;
             bottom: 0;
-            width: 82px;
-            background: linear-gradient(180deg, rgba(8, 12, 24, 0.98) 0%, rgba(5, 8, 16, 0.98) 100%);
-            border-right: 1px solid rgba(229, 169, 59, 0.28);
-            padding: 22px 12px;
-            gap: 6px;
+            width: 66px;
+            background: #080C17;
+            border-right: 1px solid rgba(229, 169, 59, 0.25);
+            padding: 10px 8px 12px 8px;
+            gap: 2px;
             z-index: 1500;
             overflow-y: auto;
             overflow-x: hidden;
-            transition: width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease;
+            transition: width 0.16s ease-out, box-shadow 0.16s ease-out;
         }
         body.tv-mode #tv-sidebar:focus-within,
         body.tv-mode #tv-sidebar.expanded {
-            width: 242px;
-            box-shadow: 12px 0 42px rgba(0, 0, 0, 0.85);
-            border-right-color: var(--gold);
+            width: 214px;
+            box-shadow: 10px 0 34px rgba(0, 0, 0, 0.92);
+            border-right: 2px solid var(--gold);
         }
         body.tv-mode .tv-sidebar-brand {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 6px 8px 18px 8px;
-            margin-bottom: 6px;
+            gap: 10px;
+            padding: 4px 6px 10px 6px;
+            margin-bottom: 4px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             flex-shrink: 0;
         }
         body.tv-mode .tv-sidebar-brand img {
-            width: 42px;
-            height: 42px;
-            border-radius: 10px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
             border: 1.5px solid var(--gold);
             flex-shrink: 0;
         }
         body.tv-mode .tv-sidebar-brand-text {
             opacity: 0;
             white-space: nowrap;
-            transition: opacity 0.16s ease;
+            transition: opacity 0.12s ease;
         }
         body.tv-mode #tv-sidebar:focus-within .tv-sidebar-brand-text,
         body.tv-mode #tv-sidebar.expanded .tv-sidebar-brand-text {
@@ -162,15 +172,15 @@
         body.tv-mode .tv-nav-item {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 13px;
             width: 100%;
-            min-height: 48px;
-            padding: 10px 16px;
-            border-radius: 12px;
+            min-height: 36px;
+            padding: 6px 11px;
+            border-radius: 10px;
             border: 2px solid transparent;
             background: transparent;
             color: #CBD5E1;
-            font-size: 16px;
+            font-size: 14px;
             font-weight: 700;
             text-align: left;
             cursor: pointer;
@@ -178,132 +188,273 @@
             flex-shrink: 0;
         }
         body.tv-mode .tv-nav-item i {
-            font-size: 20px;
-            width: 26px;
+            font-size: 16px;
+            width: 24px;
             text-align: center;
             flex-shrink: 0;
         }
         body.tv-mode .tv-nav-item span {
             opacity: 0;
-            transition: opacity 0.15s ease;
+            transition: opacity 0.12s ease;
         }
         body.tv-mode #tv-sidebar:focus-within .tv-nav-item span,
         body.tv-mode #tv-sidebar.expanded .tv-nav-item span {
             opacity: 1;
         }
         body.tv-mode .tv-nav-item.active {
-            background: rgba(229, 169, 59, 0.18);
+            background: rgba(229, 169, 59, 0.2);
             color: var(--gold);
-            border-color: rgba(229, 169, 59, 0.45);
+            border-color: rgba(229, 169, 59, 0.5);
         }
         body.tv-mode .tv-nav-item:focus,
         body.tv-mode .tv-nav-item:focus-visible {
             background: var(--gold) !important;
             color: #070A12 !important;
             border-color: #FFFFFF !important;
-            transform: scale(1.03) !important;
-            outline: 3px solid #FFFFFF !important;
+            transform: scale(1.02) !important;
+            outline: 2.5px solid #FFFFFF !important;
             outline-offset: 2px !important;
-            box-shadow: 0 0 24px rgba(229, 169, 59, 0.65) !important;
+            box-shadow: 0 4px 16px rgba(229, 169, 59, 0.55) !important;
         }
         body.tv-mode .tv-nav-divider {
             height: 1px;
-            background: rgba(255, 255, 255, 0.08);
-            margin: 8px 6px;
+            background: rgba(255, 255, 255, 0.1);
+            margin: 5px 4px;
             flex-shrink: 0;
         }
+        /* Safe TV overscan margins calibrated for 960x540 CSS viewport */
         body.tv-mode .tab-view {
-            padding: 26px 42px 54px 108px !important;
+            padding: 16px 26px 46px 84px !important;
             max-width: 100% !important;
         }
+        /* High-contrast, GPU-friendly TV Focus Ring (zero clipped edges) */
         body.tv-mode .focusable:focus,
         body.tv-mode .focusable:focus-visible,
         body.tv-mode .focusable.focused {
-            outline: 4px solid #F5C156 !important;
-            outline-offset: 4px !important;
-            transform: scale(1.06) !important;
-            box-shadow: 0 0 30px rgba(229, 169, 59, 0.65), 0 10px 26px rgba(0, 0, 0, 0.75) !important;
+            outline: 3px solid #F5C156 !important;
+            outline-offset: 3px !important;
+            transform: scale(1.045) !important;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.35) !important;
             z-index: 80 !important;
+            position: relative;
         }
-        body.tv-mode .hero-section {
-            min-height: 330px !important;
-            max-height: 390px !important;
-            border-radius: 18px !important;
+        body.tv-mode .source-select:focus,
+        body.tv-mode input.focusable:focus {
+            transform: none !important;
+            border-color: #F5C156 !important;
+            background: rgba(229, 169, 59, 0.12) !important;
+        }
+        /* Compact Hero Billboard so the first content rail is immediately visible on 540px TV screens */
+        body.tv-mode .hero-banner {
+            min-height: 215px !important;
+            max-height: 250px !important;
+            border-radius: 14px !important;
             margin-top: 0 !important;
-            margin-bottom: 26px !important;
+            margin-bottom: 16px !important;
+        }
+        body.tv-mode .hero-content {
+            padding: 18px 24px !important;
+            max-width: 72% !important;
         }
         body.tv-mode .hero-title {
-            font-size: 36px !important;
+            font-size: 25px !important;
+            line-height: 1.15 !important;
+            margin-bottom: 6px !important;
         }
-        body.tv-mode .hero-desc {
-            font-size: 16px !important;
-            max-width: 680px !important;
+        body.tv-mode .hero-overview {
+            font-size: 12.5px !important;
+            line-height: 1.38 !important;
+            max-width: 560px !important;
+            margin-bottom: 12px !important;
+            display: -webkit-box !important;
+            -webkit-line-clamp: 2 !important;
+            -webkit-box-orient: vertical !important;
+            overflow: hidden !important;
         }
-        body.tv-mode .hero-btn {
-            font-size: 16px !important;
-            padding: 13px 26px !important;
+        body.tv-mode .hero-actions {
+            gap: 10px !important;
+            padding: 4px 2px !important;
+        }
+        body.tv-mode .btn-play-primary,
+        body.tv-mode .btn-details {
+            font-size: 13px !important;
+            padding: 9px 18px !important;
+            border-radius: 10px !important;
         }
         body.tv-mode .rail-section {
-            margin-bottom: 30px !important;
+            margin-bottom: 18px !important;
+        }
+        body.tv-mode .rail-header {
+            margin-bottom: 6px !important;
         }
         body.tv-mode .rail-title {
-            font-size: 23px !important;
+            font-size: 17px !important;
+            letter-spacing: 0.2px !important;
         }
+        /* Generous vertical padding inside horizontal tracks so 3px focus ring + scale(1.045) never clips */
         body.tv-mode .rail-track {
-            gap: 20px !important;
-            padding: 14px 10px 20px 10px !important;
+            gap: 14px !important;
+            padding: 12px 10px 16px 10px !important;
+            scroll-padding-inline: 24px;
         }
+        /* 5-6 crisp poster cards across a 960px Android TV screen */
         body.tv-mode .poster-card {
-            width: 196px !important;
-            min-width: 196px !important;
+            width: 136px !important;
+            min-width: 136px !important;
+            transition: transform 0.14s ease-out !important;
+        }
+        body.tv-mode .content-grid-wrap {
+            grid-template-columns: repeat(auto-fill, minmax(134px, 1fr)) !important;
+            gap: 16px !important;
+            padding: 10px 6px 24px 6px !important;
         }
         body.tv-mode .sports-card {
-            width: 300px !important;
-            min-width: 300px !important;
+            width: 242px !important;
+            min-width: 242px !important;
         }
         body.tv-mode .card-title {
-            font-size: 15px !important;
+            font-size: 12.5px !important;
             font-weight: 700 !important;
             color: #F8FAFC !important;
-            margin-top: 10px !important;
+            margin-top: 7px !important;
+            line-height: 1.25 !important;
         }
         body.tv-mode .card-meta {
-            font-size: 13px !important;
+            font-size: 11px !important;
         }
         body.tv-mode .match-card {
-            min-width: 305px !important;
-            padding: 18px !important;
+            min-width: 245px !important;
+            padding: 13px 14px !important;
         }
         body.tv-mode .match-teams {
-            font-size: 18px !important;
+            font-size: 14px !important;
         }
         body.tv-mode .channel-card {
-            padding: 16px !important;
+            padding: 12px !important;
         }
         body.tv-mode .channel-name {
-            font-size: 16px !important;
+            font-size: 13.5px !important;
         }
         body.tv-mode .channel-tag {
-            font-size: 13px !important;
+            font-size: 11px !important;
+        }
+        body.tv-mode .chips-bar {
+            padding: 8px 6px !important;
+            gap: 9px !important;
         }
         body.tv-mode .chip-pill {
-            font-size: 15px !important;
-            padding: 10px 18px !important;
+            font-size: 12.5px !important;
+            padding: 7px 14px !important;
+        }
+        body.tv-mode .page-header-bar {
+            padding: 10px 0 8px 0 !important;
+            margin-bottom: 10px !important;
+        }
+        body.tv-mode .page-headline {
+            font-size: 20px !important;
+        }
+        body.tv-mode .source-select {
+            font-size: 13px !important;
+            padding: 8px 14px !important;
+            border: 1.5px solid rgba(229, 169, 59, 0.55) !important;
+            background: #101728 !important;
+            color: #FFFFFF !important;
         }
         body.tv-mode .pin-card {
-            max-width: 440px !important;
-            padding: 34px !important;
+            max-width: 390px !important;
+            padding: 24px !important;
         }
         body.tv-mode .pin-key {
-            height: 62px !important;
-            font-size: 24px !important;
+            height: 50px !important;
+            font-size: 20px !important;
+        }
+        body.tv-mode .stream-picker-sheet {
+            max-height: 88vh !important;
+            background: #0B1020 !important;
         }
         body.tv-mode .stream-entry-card {
-            padding: 16px 18px !important;
+            padding: 12px 14px !important;
         }
         body.tv-mode .btn-stream-play {
-            font-size: 15px !important;
-            padding: 11px 20px !important;
+            font-size: 13px !important;
+            padding: 9px 16px !important;
+        }
+        /* Larger 10-foot sizing when TV runs at native 1920x1080 (1x DPR) */
+        @media (min-width: 1400px) {
+            body.tv-mode #tv-sidebar {
+                width: 80px;
+                padding: 18px 10px;
+                gap: 6px;
+            }
+            body.tv-mode #tv-sidebar:focus-within,
+            body.tv-mode #tv-sidebar.expanded {
+                width: 248px;
+            }
+            body.tv-mode .tv-nav-item {
+                min-height: 46px;
+                font-size: 16px;
+            }
+            body.tv-mode .tab-view {
+                padding: 24px 40px 56px 106px !important;
+            }
+            body.tv-mode .hero-banner {
+                min-height: 310px !important;
+                max-height: 360px !important;
+            }
+            body.tv-mode .hero-title {
+                font-size: 36px !important;
+            }
+            body.tv-mode .poster-card {
+                width: 182px !important;
+                min-width: 182px !important;
+            }
+            body.tv-mode .content-grid-wrap {
+                grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important;
+                gap: 20px !important;
+            }
+        }
+        /* Slim TV Remote Legend Bar */
+        body.tv-mode #tv-remote-hint {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            position: fixed;
+            right: 18px;
+            bottom: 10px;
+            z-index: 1400;
+            background: rgba(8, 12, 23, 0.92);
+            border: 1px solid rgba(229, 169, 59, 0.32);
+            border-radius: 999px;
+            padding: 5px 14px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #CBD5E1;
+            pointer-events: none;
+        }
+        body.tv-mode #tv-remote-hint b {
+            color: var(--gold);
+        }
+        /* TV Source Picker Modal Option Buttons */
+        .tv-select-option-btn {
+            width: 100%;
+            text-align: left;
+            padding: 12px 16px;
+            border-radius: 12px;
+            border: 1.5px solid rgba(255, 255, 255, 0.12);
+            background: #11182A;
+            color: #F8FAFC;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .tv-select-option-btn.selected {
+            border-color: var(--gold);
+            background: rgba(229, 169, 59, 0.16);
+            color: var(--gold);
         }
         /* 🔝 LUXURY STICKY HEADER (IPHONE SAFE-AREA + TABLET 2-ROW + DESKTOP/TV INLINE) */
         header {
@@ -3334,7 +3485,7 @@
             </div>
         </div>
         <!-- Spotlight Hero Billboard -->
-        <div class="hero-banner focusable" tabindex="0" id="hero-banner-card" onclick="openHeroPlay()">
+        <div class="hero-banner" id="hero-banner-card" onclick="openHeroPlay()">
             <div class="hero-backdrop" id="hero-backdrop-img"></div>
             <div class="hero-gradient-overlay"></div>
             <div class="hero-content">
@@ -4260,10 +4411,27 @@
                 <div style="background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px; text-align: center;">
                     <div style="font-size: 13px; font-weight: 700; color: #FFFFFF; margin-bottom: 6px;"><i class="fab fa-android" style="color: #34d399;"></i> Yogesh Streamer Android APK</div>
                     <div style="font-size: 11px; color: var(--text-sub); margin-bottom: 12px;">For Android TV, Google TV, Fire TV &amp; Phones (Native ExoPlayer)</div>
-                    <a href="/apk" target="_blank" class="btn-stream-play focusable" tabindex="0" style="text-decoration: none; display: inline-flex;"><i class="fas fa-download"></i> Download Latest Android APK</a>
+                    <a href="/apk" target="_blank" class="btn-stream-play focusable" tabindex="0" onclick="return triggerAndroidApkUpdate(event, '')" style="text-decoration: none; display: inline-flex;"><i class="fas fa-download"></i> Update / Download Android APK</a>
                 </div>
             </div>
         </div>
+    </div>
+    <!-- 📺 ANDROID TV SOURCE / OPTION PICKER MODAL (REPLACES CLUNKY NATIVE <SELECT> ON TV) -->
+    <div id="tv-select-modal" class="stream-picker-modal" onclick="closeTvSelectModal()">
+        <div class="stream-picker-sheet" style="max-width: 520px;" onclick="event.stopPropagation()">
+            <div class="sheet-header">
+                <h3 class="sheet-title" id="tv-select-modal-title"><i class="fas fa-layer-group" style="color: var(--gold);"></i> Select Source</h3>
+                <button type="button" class="focusable" tabindex="0" onclick="closeTvSelectModal()" style="background: transparent; border: none; color: var(--text-sub); font-size: 18px; cursor: pointer;" aria-label="Close"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="sheet-body" id="tv-select-modal-list" style="gap: 8px;"></div>
+        </div>
+    </div>
+    <!-- 📺 SLIM TV REMOTE LEGEND -->
+    <div id="tv-remote-hint" aria-hidden="true">
+        <span><b>◀</b> Sidebar</span>
+        <span><b>▲▼◄►</b> Browse</span>
+        <span><b>OK</b> Select / Play</span>
+        <span><b>BACK</b> Return</span>
     </div>
     <!-- ========================================== -->
     <!-- 🏎️ NETWORK SPEED & STREAM QUALITY MODAL   -->
@@ -4517,14 +4685,13 @@
                 if (!activeView) return;
                 if (tabId === 'tab-search') {
                     const inp = document.getElementById('universal-search-input');
-                    if (inp) { inp.focus(); return; }
+                    if (inp) { focusTvElement(inp, true); return; }
                 }
-                const firstFocus = Array.from(activeView.querySelectorAll('.focusable')).find(isFocusableVisible);
+                const firstFocus = filterLeafFocusables(Array.from(activeView.querySelectorAll('.focusable')).filter(isFocusableVisible))[0];
                 if (firstFocus) {
-                    firstFocus.focus();
-                    firstFocus.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                    focusTvElement(firstFocus, true);
                 }
-            }, 160);
+            }, 140);
         }
         window.addEventListener('DOMContentLoaded', () => {
             applyTvModeClass(isTvEnvironment());
@@ -4546,9 +4713,9 @@
         function focusInitialUnlockedElement() {
             setTimeout(() => {
                 const target = document.body.classList.contains('tv-mode')
-                    ? (document.querySelector('#tab-home .hero-btn-play') || document.querySelector('#tv-sidebar .tv-nav-item.active'))
-                    : document.querySelector('.nav-pill.active, .hero-btn-play');
-                if (target && isFocusableVisible(target)) target.focus();
+                    ? (document.querySelector('#tab-home .btn-play-primary') || document.querySelector('#tab-home .focusable') || document.querySelector('#tv-sidebar .tv-nav-item.active'))
+                    : document.querySelector('.nav-pill.active, .btn-play-primary');
+                if (target && isFocusableVisible(target)) focusTvElement(target, true);
             }, 140);
         }
         function checkInitialPin() {
@@ -9383,6 +9550,85 @@
             }
         }
 
+        // ==========================================
+        // 📺 ANDROID TV DETERMINISTIC D-PAD ENGINE
+        // ==========================================
+        const _tvLastFocusByTab = {};
+        let _activeTvSelectEl = null;
+
+        function notifyNativeInputFocus(isFocused) {
+            try {
+                if (window.AndroidBridge && typeof window.AndroidBridge.setInputFocused === 'function') {
+                    window.AndroidBridge.setInputFocused(Boolean(isFocused));
+                }
+            } catch (e) {}
+        }
+
+        function focusTvElement(el, instant = null) {
+            if (!el) return;
+            const isTvMode = document.body.classList.contains('tv-mode');
+            const useInstant = instant !== null ? instant : isTvMode;
+            try {
+                el.focus({ preventScroll: true });
+            } catch (e) {
+                try { el.focus(); } catch (_) {}
+            }
+            try {
+                el.scrollIntoView({
+                    behavior: useInstant ? 'auto' : 'smooth',
+                    block: isTvMode ? 'center' : 'nearest',
+                    inline: isTvMode ? 'center' : 'nearest'
+                });
+            } catch (e) {
+                try { el.scrollIntoView(); } catch (_) {}
+            }
+        }
+
+        function openTvSelectModal(selectEl) {
+            if (!selectEl) return;
+            const modal = document.getElementById('tv-select-modal');
+            const list = document.getElementById('tv-select-modal-list');
+            const titleEl = document.getElementById('tv-select-modal-title');
+            if (!modal || !list) return;
+            saveFocusBeforeModal();
+            _activeTvSelectEl = selectEl;
+            const labelText = selectEl.getAttribute('aria-label') || 'Choose Source Engine';
+            if (titleEl) {
+                titleEl.innerHTML = `<i class="fas fa-layer-group" style="color: var(--gold);"></i> ${escapeHtml(labelText)}`;
+            }
+            list.innerHTML = '';
+            let selectedBtn = null;
+            Array.from(selectEl.options || []).forEach((opt) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isSel = opt.value === selectEl.value;
+                btn.className = 'tv-select-option-btn focusable' + (isSel ? ' selected' : '');
+                btn.tabIndex = 0;
+                btn.innerHTML = `<span>${escapeHtml(opt.textContent || opt.value)}</span>${isSel ? '<i class="fas fa-circle-check" style="color:var(--gold);"></i>' : ''}`;
+                btn.onclick = () => {
+                    const targetSelect = _activeTvSelectEl;
+                    closeTvSelectModal();
+                    if (targetSelect && targetSelect.value !== opt.value) {
+                        targetSelect.value = opt.value;
+                        targetSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                };
+                list.appendChild(btn);
+                if (isSel) selectedBtn = btn;
+            });
+            modal.classList.add('open');
+            setTimeout(() => {
+                focusTvElement(selectedBtn || list.querySelector('.tv-select-option-btn'), true);
+            }, 30);
+        }
+
+        function closeTvSelectModal() {
+            const modal = document.getElementById('tv-select-modal');
+            if (modal) modal.classList.remove('open');
+            _activeTvSelectEl = null;
+            restoreFocusAfterModal();
+        }
+
         function isTvBackKey(e) {
             return e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || e.key === 'BrowserBack' || e.key === 'XF86Back' || e.keyCode === 4 || e.keyCode === 27 || e.keyCode === 461;
         }
@@ -9405,6 +9651,7 @@
         function getActiveModalContainer() {
             const modalOrder = [
                 'pin-lock-modal',
+                'tv-select-modal',
                 'sleep-timer-modal',
                 'player-episodes-modal',
                 'external-player-modal',
@@ -9427,36 +9674,87 @@
             return null;
         }
 
+        function filterLeafFocusables(list) {
+            return list.filter((el) => {
+                const nested = el.querySelector('.focusable');
+                if (!nested) return true;
+                return !Array.from(el.querySelectorAll('.focusable')).some(isFocusableVisible);
+            });
+        }
+
         function getScopedFocusables() {
             const activeModal = getActiveModalContainer();
             if (activeModal) {
-                return Array.from(activeModal.querySelectorAll('.focusable')).filter(isFocusableVisible);
+                return filterLeafFocusables(Array.from(activeModal.querySelectorAll('.focusable')).filter(isFocusableVisible));
             }
-            const roots = [
-                document.getElementById('tv-sidebar'),
-                document.querySelector('header'),
-                document.querySelector('.tab-view.active'),
-                document.getElementById('mini-player-bar'),
-                document.querySelector('.bottom-nav-bar')
-            ].filter(Boolean);
+            const isTvMode = document.body.classList.contains('tv-mode');
+            const roots = isTvMode
+                ? [
+                    document.getElementById('tv-sidebar'),
+                    document.querySelector('.tab-view.active'),
+                    document.getElementById('mini-player-bar')
+                ].filter(Boolean)
+                : [
+                    document.getElementById('tv-sidebar'),
+                    document.querySelector('header'),
+                    document.querySelector('.tab-view.active'),
+                    document.getElementById('mini-player-bar'),
+                    document.querySelector('.bottom-nav-bar')
+                ].filter(Boolean);
             const items = [];
             roots.forEach(root => {
                 root.querySelectorAll('.focusable').forEach(el => {
                     if (isFocusableVisible(el)) items.push(el);
                 });
             });
-            return items;
+            return filterLeafFocusables(items);
+        }
+
+        function getHorizontalStripContainer(el) {
+            if (!el || !el.closest) return null;
+            return el.closest('.rail-track, .chips-bar, .hero-actions, .match-cards-track');
+        }
+
+        function filterVerticalRailCandidates(current, candidates) {
+            const currentStrip = getHorizontalStripContainer(current);
+            const byStrip = new Map();
+            const kept = [];
+
+            for (const el of candidates) {
+                const strip = getHorizontalStripContainer(el);
+                if (!strip || strip === currentStrip) {
+                    kept.push(el);
+                    continue;
+                }
+                if (!byStrip.has(strip)) byStrip.set(strip, []);
+                byStrip.get(strip).push(el);
+            }
+
+            // For other horizontal rails, only offer cards currently inside the visible horizontal viewport of that rail
+            byStrip.forEach((els, strip) => {
+                const sr = strip.getBoundingClientRect();
+                const inView = els.filter((el) => {
+                    const r = el.getBoundingClientRect();
+                    const cx = r.left + r.width / 2;
+                    return cx >= sr.left - 12 && cx <= sr.right + 12;
+                });
+                const chosen = inView.length > 0 ? inView : [els[0]];
+                chosen.forEach((el) => kept.push(el));
+            });
+
+            return kept;
         }
 
         function findSpatialCandidate(current, candidates, direction) {
             const cur = current.getBoundingClientRect();
             const curCx = cur.left + cur.width / 2;
             const curCy = cur.top + cur.height / 2;
-            const tol = 6;
+            const tol = 8;
             const isHoriz = direction === 'ArrowLeft' || direction === 'ArrowRight';
+            const pool = isHoriz ? candidates : filterVerticalRailCandidates(current, candidates);
 
             const directional = [];
-            for (const el of candidates) {
+            for (const el of pool) {
                 if (el === current) continue;
                 const r = el.getBoundingClientRect();
                 let inDir = false;
@@ -9500,8 +9798,39 @@
         }
 
         function initSpatialNavigation() {
+            // Track active element per tab & notify Android TV native bridge when text input has focus
+            document.addEventListener('focusin', (e) => {
+                const t = e.target;
+                const isEditable = Boolean(t && t.matches && t.matches('input, textarea, [contenteditable="true"]'));
+                notifyNativeInputFocus(isEditable);
+                if (t && t.classList && t.classList.contains('focusable')) {
+                    const tab = t.closest && t.closest('.tab-view.active');
+                    if (tab && !getActiveModalContainer()) {
+                        _tvLastFocusByTab[tab.id] = t;
+                    }
+                }
+            }, true);
+
+            document.addEventListener('focusout', () => {
+                setTimeout(() => {
+                    const a = document.activeElement;
+                    const isEditable = Boolean(a && a.matches && a.matches('input, textarea, [contenteditable="true"]'));
+                    notifyNativeInputFocus(isEditable);
+                }, 40);
+            }, true);
+
+            // In TV mode, clicking/activating any <select> opens our 10-foot TV Source Picker modal
+            document.addEventListener('mousedown', (e) => {
+                if (!document.body.classList.contains('tv-mode')) return;
+                const sel = e.target && e.target.closest && e.target.closest('select.source-select');
+                if (sel) {
+                    e.preventDefault();
+                    openTvSelectModal(sel);
+                }
+            }, true);
+
             window.addEventListener('keydown', (e) => {
-                if (e.altKey || e.ctrlKey || e.metaKey) return;
+                if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
                 // Allow TV Remote physical number keys 0-9 on PIN Lock Screen
                 const pinModal = document.getElementById('pin-lock-modal');
                 if (pinModal && pinModal.classList.contains('open')) {
@@ -9517,16 +9846,40 @@
                     }
                 }
                 const target = (e.composedPath && e.composedPath()[0]) || e.target || document.activeElement;
+                const isTvMode = document.body.classList.contains('tv-mode');
                 const isEditable = target && target.matches && target.matches('input, textarea, [contenteditable="true"]');
                 if (isEditable) {
                     if (e.key === 'Escape') {
                         e.preventDefault();
                         target.blur();
+                        notifyNativeInputFocus(false);
+                        return;
+                    }
+                    // On TV, never trap D-pad Down (jump to chips/results) or Left at start (open sidebar)
+                    if (isTvMode && e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        target.blur();
+                        notifyNativeInputFocus(false);
+                        const scope = getScopedFocusables().filter(el => !el.closest('#tv-sidebar'));
+                        const below = findSpatialCandidate(target, scope, 'ArrowDown');
+                        if (below) focusTvElement(below);
+                        return;
+                    }
+                    if (isTvMode && e.key === 'ArrowLeft' && (!target.value || target.selectionStart === 0)) {
+                        const sidebar = document.getElementById('tv-sidebar');
+                        const activeSide = sidebar && (sidebar.querySelector('.tv-nav-item.active') || sidebar.querySelector('.tv-nav-item'));
+                        if (activeSide && !getActiveModalContainer()) {
+                            e.preventDefault();
+                            target.blur();
+                            notifyNativeInputFocus(false);
+                            focusTvElement(activeSide, true);
+                            return;
+                        }
                     }
                     return;
                 }
-                // Allow native <select> dropdowns to handle Up/Down when opened, while Left/Right/Escape still navigate
-                if (target && target.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                // On desktop/phone, let native <select> handle Up/Down; on TV mode, we handle navigation + TV picker modal!
+                if (!isTvMode && target && target.tagName === 'SELECT' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                     return;
                 }
 
@@ -9540,6 +9893,38 @@
                 }
             });
         }
+
+        // Direct deterministic entry point invoked by MainActivity.kt on Android TV (prevents WebView double-jumps!)
+        window.handleAndroidTvKey = function(keyName) {
+            if (!keyName) return;
+            const pinModal = document.getElementById('pin-lock-modal');
+            if (pinModal && pinModal.classList.contains('open')) {
+                if (/^[0-9]$/.test(keyName)) {
+                    pressPinDigit(keyName);
+                    return;
+                }
+            }
+            if (keyName === 'Menu') {
+                const sidebar = document.getElementById('tv-sidebar');
+                if (sidebar && !getActiveModalContainer()) {
+                    const activeSide = sidebar.querySelector('.tv-nav-item.active') || sidebar.querySelector('.tv-nav-item');
+                    if (activeSide) focusTvElement(activeSide, true);
+                }
+                return;
+            }
+            const syntheticEvent = {
+                key: keyName,
+                keyCode: keyName === 'Enter' ? 23 : 0,
+                preventDefault() {},
+                stopPropagation() {}
+            };
+            const topModal = getActiveModalContainer();
+            if (topModal && topModal.id === 'cinema-player-modal') {
+                handlePlayerKeyNavigation(syntheticEvent);
+                return;
+            }
+            handleKeyNavigation(syntheticEvent, true);
+        };
 
         function handlePlayerKeyNavigation(e) {
             const video = document.querySelector('#player-screen-wrap video');
@@ -9562,14 +9947,12 @@
                 const curIdx = headerBtns.indexOf(document.activeElement);
                 if (e.key === 'ArrowRight' && curIdx !== -1 && curIdx < headerBtns.length - 1) {
                     e.preventDefault();
-                    headerBtns[curIdx + 1].focus();
-                    headerBtns[curIdx + 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    focusTvElement(headerBtns[curIdx + 1]);
                     return;
                 }
                 if (e.key === 'ArrowLeft' && curIdx > 0) {
                     e.preventDefault();
-                    headerBtns[curIdx - 1].focus();
-                    headerBtns[curIdx - 1].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    focusTvElement(headerBtns[curIdx - 1]);
                     return;
                 }
                 if (e.key === 'ArrowDown') {
@@ -9578,8 +9961,9 @@
                     return;
                 }
                 if (isTvOkKey(e)) {
-                    // Native <button> handles Enter automatically; prevent player pause toggle
+                    e.preventDefault();
                     e.stopPropagation();
+                    if (document.activeElement) document.activeElement.click();
                     return;
                 }
             }
@@ -9599,7 +9983,7 @@
                     const preferred = document.getElementById('btn-player-episodes') && isFocusableVisible(document.getElementById('btn-player-episodes'))
                         ? document.getElementById('btn-player-episodes')
                         : headerBtns[0];
-                    preferred.focus();
+                    focusTvElement(preferred);
                     return;
                 }
             }
@@ -9667,6 +10051,13 @@
         }
 
         function handleNativeBackInternal() {
+            // If a text input is focused on TV, Back dismisses the keyboard/blur cleanly first
+            const active = document.activeElement;
+            if (active && active.matches && active.matches('input, textarea, [contenteditable="true"]')) {
+                active.blur();
+                notifyNativeInputFocus(false);
+                return 'handled';
+            }
             if (document.getElementById('pin-lock-modal')?.classList.contains('open')) {
                 if (enteredPin && enteredPin.length > 0) {
                     backspacePin();
@@ -9674,6 +10065,7 @@
                 }
                 return 'exit';
             }
+            if (document.getElementById('tv-select-modal')?.classList.contains('open')) { closeTvSelectModal(); return 'handled'; }
             if (document.getElementById('sleep-timer-modal')?.classList.contains('open')) { closeSleepTimerModal(); return 'handled'; }
             if (document.getElementById('player-episodes-modal')?.classList.contains('open')) { closePlayerEpisodesModal(); return 'handled'; }
             if (document.getElementById('external-player-modal')?.classList.contains('open')) { closeExternalPlayerModal(); return 'handled'; }
@@ -9690,9 +10082,12 @@
             const sidebar = document.getElementById('tv-sidebar');
             const activeView = document.querySelector('.tab-view.active');
             if (document.body.classList.contains('tv-mode') && sidebar && sidebar.contains(document.activeElement)) {
-                const firstContent = activeView && Array.from(activeView.querySelectorAll('.focusable')).find(isFocusableVisible);
-                if (firstContent) {
-                    firstContent.focus();
+                const remembered = activeView && _tvLastFocusByTab[activeView.id];
+                const target = (remembered && document.contains(remembered) && isFocusableVisible(remembered))
+                    ? remembered
+                    : (activeView && filterLeafFocusables(Array.from(activeView.querySelectorAll('.focusable')).filter(isFocusableVisible))[0]);
+                if (target) {
+                    focusTvElement(target);
                     return 'handled';
                 }
             }
@@ -9701,11 +10096,18 @@
                 focusInitialUnlockedElement();
                 return 'handled';
             }
+            // On Home tab in TV mode, pressing Back while scrolled down returns cleanly to top/sidebar before exiting
+            if (document.body.classList.contains('tv-mode') && window.scrollY > 120) {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+                const firstHome = activeView && filterLeafFocusables(Array.from(activeView.querySelectorAll('.focusable')).filter(isFocusableVisible))[0];
+                if (firstHome) focusTvElement(firstHome, true);
+                return 'handled';
+            }
             return 'exit';
         }
         window.handleNativeBack = handleNativeBackInternal;
 
-        function handleKeyNavigation(e) {
+        function handleKeyNavigation(e, fromNativeBridge = false) {
             if (isTvBackKey(e)) {
                 const res = handleNativeBackInternal();
                 if (res === 'handled') e.preventDefault();
@@ -9720,20 +10122,32 @@
             const isTvMode = document.body.classList.contains('tv-mode');
             const sidebar = document.getElementById('tv-sidebar');
             const inSidebar = isTvMode && sidebar && current && sidebar.contains(current);
-            const scrollOpts = isTvMode
-                ? { behavior: 'smooth', block: 'center', inline: 'center' }
-                : { behavior: 'smooth', block: 'nearest', inline: 'nearest' };
+            const activeModal = getActiveModalContainer();
 
-            // Activate focused non-button cards (poster-card, series-ep-card, channel-card, etc.) on TV Remote OK / Enter
+            // Activate focused element on TV Remote OK / Enter
             if (isTvOkKey(e)) {
                 if (!inScope) {
                     e.preventDefault();
-                    focusables[0].focus();
+                    const initial = (!activeModal && isTvMode && sidebar)
+                        ? (focusables.find(el => !sidebar.contains(el)) || focusables[0])
+                        : focusables[0];
+                    focusTvElement(initial);
+                    return;
+                }
+                if (isTvMode && current.tagName === 'SELECT') {
+                    e.preventDefault();
+                    openTvSelectModal(current);
+                    return;
+                }
+                if (current.tagName === 'INPUT' || current.tagName === 'TEXTAREA') {
+                    // Clicking an input brings up the Android TV on-screen keyboard
+                    current.focus();
+                    current.click();
                     return;
                 }
                 const tag = current.tagName;
-                const isNativeInteractive = tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT' || (tag === 'A' && current.hasAttribute('href'));
-                if (!isNativeInteractive) {
+                const isNativeInteractive = tag === 'BUTTON' || tag === 'SELECT' || (tag === 'A' && current.hasAttribute('href'));
+                if (fromNativeBridge || !isNativeInteractive) {
                     e.preventDefault();
                     current.click();
                 }
@@ -9742,20 +10156,24 @@
 
             if (!inScope) {
                 e.preventDefault();
-                focusables[0].focus();
-                focusables[0].scrollIntoView(scrollOpts);
+                const initial = (!activeModal && isTvMode && sidebar)
+                    ? (focusables.find(el => !sidebar.contains(el)) || focusables[0])
+                    : focusables[0];
+                focusTvElement(initial);
                 return;
             }
 
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-                // Smooth Left/Right transitions between TV Left Sidebar and Main Content
+                // 1. Left TV Sidebar navigation
                 if (inSidebar && e.key === 'ArrowRight') {
                     const activeView = document.querySelector('.tab-view.active');
-                    const firstContent = activeView && Array.from(activeView.querySelectorAll('.focusable')).find(isFocusableVisible);
-                    if (firstContent) {
+                    const remembered = activeView && _tvLastFocusByTab[activeView.id];
+                    const target = (remembered && document.contains(remembered) && isFocusableVisible(remembered))
+                        ? remembered
+                        : (activeView && filterLeafFocusables(Array.from(activeView.querySelectorAll('.focusable')).filter(isFocusableVisible))[0]);
+                    if (target) {
                         e.preventDefault();
-                        firstContent.focus();
-                        firstContent.scrollIntoView(scrollOpts);
+                        focusTvElement(target);
                         return;
                     }
                 }
@@ -9765,31 +10183,70 @@
                     const nextIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
                     if (nextIdx >= 0 && nextIdx < sideItems.length) {
                         e.preventDefault();
-                        sideItems[nextIdx].focus();
-                        sideItems[nextIdx].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        focusTvElement(sideItems[nextIdx], true);
                         return;
                     }
                     e.preventDefault();
                     return;
                 }
+                if (inSidebar && e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    return;
+                }
 
-                const searchCandidates = (isTvMode && !inSidebar && !getActiveModalContainer())
+                // 2. Deterministic horizontal stepping inside rails, chips, hero buttons, and match strips
+                const horizStrip = !inSidebar ? getHorizontalStripContainer(current) : null;
+                if (horizStrip && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                    const stripItems = filterLeafFocusables(Array.from(horizStrip.querySelectorAll('.focusable')).filter(isFocusableVisible));
+                    const idx = stripItems.indexOf(current);
+                    if (idx !== -1) {
+                        if (e.key === 'ArrowRight') {
+                            if (idx < stripItems.length - 1) {
+                                e.preventDefault();
+                                focusTvElement(stripItems[idx + 1]);
+                                return;
+                            }
+                            // Stop cleanly at right end of rail instead of jumping to unrelated rows
+                            e.preventDefault();
+                            return;
+                        }
+                        if (e.key === 'ArrowLeft') {
+                            if (idx > 0) {
+                                e.preventDefault();
+                                focusTvElement(stripItems[idx - 1]);
+                                return;
+                            }
+                            if (isTvMode && !activeModal && sidebar) {
+                                const activeSide = sidebar.querySelector('.tv-nav-item.active') || sidebar.querySelector('.tv-nav-item');
+                                if (activeSide) {
+                                    e.preventDefault();
+                                    focusTvElement(activeSide, true);
+                                    return;
+                                }
+                            }
+                            e.preventDefault();
+                            return;
+                        }
+                    }
+                }
+
+                // 3. Geometric 2D spatial navigation (grids, modals, vertical rail-to-rail jumps)
+                const searchCandidates = (isTvMode && !inSidebar && !activeModal)
                     ? focusables.filter(el => !sidebar || !sidebar.contains(el))
                     : focusables;
                 const next = findSpatialCandidate(current, searchCandidates, e.key);
                 if (next) {
                     e.preventDefault();
-                    next.focus();
-                    next.scrollIntoView(scrollOpts);
-                } else if (isTvMode && !inSidebar && e.key === 'ArrowLeft' && !getActiveModalContainer() && sidebar) {
-                    // Pressing Left at the leftmost edge of any TV row opens the Netflix-style Left Sidebar!
+                    focusTvElement(next);
+                } else if (isTvMode && !inSidebar && e.key === 'ArrowLeft' && !activeModal && sidebar) {
+                    // Pressing Left at the leftmost edge of any TV grid/row opens the Left Sidebar
                     const activeSide = sidebar.querySelector('.tv-nav-item.active') || sidebar.querySelector('.tv-nav-item');
                     if (activeSide) {
                         e.preventDefault();
-                        activeSide.focus();
+                        focusTvElement(activeSide, true);
                     }
                 }
-                // When next is null, do NOT call preventDefault() so native browser scrolling continues at boundaries!
+                // When next is null, do NOT call preventDefault() so native browser scrolling continues at boundaries
             }
         }
         
@@ -9995,6 +10452,31 @@
             }
             return false;
         }
+        window.onNativeUpdateProgress = function(pct, message) {
+            const btnEl = document.getElementById('android-update-btn');
+            const titleEl = document.getElementById('android-update-title');
+            if (pct < 0) {
+                if (btnEl) btnEl.innerHTML = '<i class="fas fa-download"></i> Retry Update';
+                showToast(message || 'Update download failed', 'fa-triangle-exclamation');
+                return;
+            }
+            if (btnEl) {
+                btnEl.innerHTML = pct >= 100
+                    ? '<i class="fas fa-circle-check"></i> Opening Installer...'
+                    : `<i class="fas fa-spinner fa-spin"></i> ${pct}%`;
+            }
+            if (titleEl && message) titleEl.innerText = message;
+            if (pct >= 100) showToast('Update ready — tap Install!', 'fa-download');
+        };
+        function triggerAndroidApkUpdate(ev, fallbackUrl) {
+            if (window.AndroidBridge && typeof window.AndroidBridge.installApkUpdate === 'function') {
+                if (ev) ev.preventDefault();
+                showToast('Downloading latest Yogesh Streamer APK...', 'fa-download');
+                window.AndroidBridge.installApkUpdate(fallbackUrl || '');
+                return false;
+            }
+            return true;
+        }
         async function checkAndroidApkUpdate() {
             try {
                 if (!window.AndroidBridge || typeof window.AndroidBridge.getAppVersion !== 'function') return;
@@ -10007,7 +10489,13 @@
                 const titleEl = document.getElementById('android-update-title');
                 const btnEl = document.getElementById('android-update-btn');
                 if (titleEl) titleEl.innerText = `New Android App Update Available: v${info.version} (You have v${installedVer})`;
-                if (btnEl && info.apkUrl) btnEl.href = info.apkUrl;
+                if (btnEl) {
+                    const targetApkUrl = info.apkUrl || 'https://github.com/shahrukh-hack/yogesh-streamer-multiplatform/releases/latest';
+                    btnEl.href = targetApkUrl;
+                    if (typeof window.AndroidBridge.installApkUpdate === 'function') {
+                        btnEl.onclick = (e) => triggerAndroidApkUpdate(e, targetApkUrl);
+                    }
+                }
                 if (banner) banner.style.display = 'flex';
             } catch (e) {}
         }
