@@ -4004,7 +4004,7 @@ async function getNative9kMoviesStreams(rawId) {
             const text = m[2].replace(/<[^>]+>/g, '').trim();
             if (!href || seenEntry.has(href)) continue;
             if (/9kmovies\.|t\.me\/|desilinks\.|facebook|twitter|whatsapp|instagram|google\.com|\/category\/|\/tag\/|\/author\/|\.(?:jpg|jpeg|png|webp|css|js)$/i.test(href)) continue;
-            if (/linkszilla\.|mobilejsr\.|uploadflix\.|hubcloud\.|gdflix\./i.test(href)) {
+            if (/linkszilla\.|uploadflix\.|hubcloud\.|gdflix\./i.test(href)) {
                 seenEntry.add(href);
                 entryLinks.push({ url: href, quality: inferQualityLabel(text) });
             }
@@ -6839,8 +6839,9 @@ const server = http.createServer(async (req, res) => {
 
                     const headers = {
                         'Content-Type': chunkContentType,
+                        'Accept-Ranges': 'bytes',
                         'Access-Control-Allow-Origin': '*',
-                        'Access-Control-Expose-Headers': 'Content-Length, Content-Range',
+                        'Access-Control-Expose-Headers': 'Content-Length, Content-Range, Accept-Ranges',
                         'Cache-Control': 'public, max-age=3600'
                     };
                     if (proxyRes.headers['content-length']) {

@@ -6352,10 +6352,12 @@
 
             const notWebReady = hints.notWebReady === true;
             const isHttp = targetUrl.startsWith('http://');
+            const isM3u8 = uLow.includes('.m3u8');
+            // iPhone Safari AVPlayer strictly rejects HLS segments disguised as image/jpeg (e.g. Castle/hscow s_0.jpg + nosniff)
+            const needsIosSegmentRewrite = isM3u8 && (uLow.includes('hscow.com') || isIosBrowserWithoutDash());
 
-            // If stream requires headers, is notWebReady, or is insecure http on https origin:
-            if (ref || ua || notWebReady || isHttp) {
-                const isM3u8 = uLow.includes('.m3u8');
+            // If stream requires headers, is notWebReady, is insecure http, or needs iOS segment MIME rewrite:
+            if (ref || ua || notWebReady || isHttp || needsIosSegmentRewrite) {
                 const proxyPath = isM3u8 ? '/proxy/stream/playlist.m3u8' : '/proxy/stream';
                 let q = `?url=${encodeURIComponent(targetUrl)}`;
                 if (ref) q += `&referer=${encodeURIComponent(ref)}`;
@@ -7795,7 +7797,19 @@
                         }).catch(() => {});
                     });
                 }, { once: true });
+                let nativeProxyRetried = false;
                 video.addEventListener('error', () => {
+                    if (!nativeProxyRetried && currentPlayingUrl && !currentPlayingUrl.includes('/proxy/stream') && !currentPlayingUrl.includes('/api/ios-hls/') && currentPlayingUrl.startsWith('http')) {
+                        nativeProxyRetried = true;
+                        const isM3 = currentPlayingUrl.toLowerCase().includes('.m3u8');
+                        const proxyPath = isM3 ? '/proxy/stream/playlist.m3u8' : '/proxy/stream/video.mp4';
+                        const proxiedUrl = `${API_BASE}${proxyPath}?url=${encodeURIComponent(currentPlayingUrl)}`;
+                        currentPlayingUrl = proxiedUrl;
+                        video.src = proxiedUrl;
+                        video.load();
+                        video.play().catch(() => {});
+                        return;
+                    }
                     if (activeStreamList && activeStreamList.length > 1) {
                         const nextIdx = activeStreamList.findIndex((s, i) => i > activeStreamIndex && classifyStreamMeta(s).isWeb);
                         if (nextIdx !== -1) {
@@ -7803,7 +7817,7 @@
                             launchCinemaPlayer(activeStreamList[nextIdx].url, activeStreamTitle, activeStreamList, nextIdx);
                         }
                     }
-                }, { once: true });
+                });
                 video.play().catch(() => {});
                 resetPlayerTrackControls();
             }
