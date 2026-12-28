@@ -1,6 +1,8 @@
 package com.yogesh.streamer.core.audio
 
+import android.app.UiModeManager
 import android.content.Context
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -29,12 +31,16 @@ object StartupAudioManager {
         if (!isAudioEnabled(context)) return
 
         try {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            audioManager?.setStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 8 / 10,
-                0
-            )
+            val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+            val isTv = uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+            if (!isTv) {
+                val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                audioManager?.setStreamVolume(
+                    AudioManager.STREAM_MUSIC,
+                    audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * 8 / 10,
+                    0
+                )
+            }
 
             val mediaPlayer = MediaPlayer.create(context, R.raw.om_namah_shivaya) ?: return
             mediaPlayer.setAudioAttributes(

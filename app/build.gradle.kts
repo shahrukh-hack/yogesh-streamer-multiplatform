@@ -12,8 +12,8 @@ android {
         applicationId = "com.yogesh.streamer"
         minSdk = 24
         targetSdk = 34
-        versionCode = 222
-        versionName = "2.2.2"
+        versionCode = 223
+        versionName = "2.2.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -29,6 +29,8 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "yogeshstreamer123"
                 keyAlias = System.getenv("KEY_ALIAS") ?: "yogesh"
                 keyPassword = System.getenv("KEY_PASSWORD") ?: "yogeshstreamer123"
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

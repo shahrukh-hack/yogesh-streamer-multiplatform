@@ -4236,7 +4236,7 @@
         ];
         // 🌟 Initializer
         window.addEventListener('DOMContentLoaded', () => {
-            if (/SmartTV|Tizen|Web0S|WebOS|BRAVIA|AFT|Android TV|CrKey|HbbTV|VIDAA|NetCast/i.test(navigator.userAgent || '')) {
+            if (/SmartTV|Tizen|Web0S|WebOS|BRAVIA|AFT|Android TV|LeanbackTV|CrKey|HbbTV|VIDAA|NetCast/i.test(navigator.userAgent || '')) {
                 document.body.classList.add('tv-low-gpu');
             }
             checkInitialPin();
@@ -4250,7 +4250,14 @@
         function checkInitialPin() {
             const unlocked = sessionStorage.getItem(PIN_STORAGE_KEY);
             if (unlocked !== 'true') {
-                document.getElementById('pin-lock-modal').classList.add('open');
+                const modal = document.getElementById('pin-lock-modal');
+                if (modal) {
+                    modal.classList.add('open');
+                    setTimeout(() => {
+                        const firstKey = modal.querySelector('.pin-key');
+                        if (firstKey) firstKey.focus();
+                    }, 120);
+                }
             }
         }
         function pressPinDigit(digit) {
@@ -4296,6 +4303,10 @@
                 document.getElementById('pin-lock-modal').classList.remove('open');
                 enteredPin = "";
                 updatePinDots();
+                setTimeout(() => {
+                    const homeFocus = document.querySelector('.nav-pill.active, .hero-btn-play');
+                    if (homeFocus) homeFocus.focus();
+                }, 100);
                 if (typeof pullFamilyCloudSync === 'function') {
                     pullFamilyCloudSync(true);
                 }

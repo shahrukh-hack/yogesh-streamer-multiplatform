@@ -20,6 +20,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.*
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -29,9 +30,9 @@ import com.yogesh.streamer.core.audio.StartupAudioManager
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var webView: WebView
-    private lateinit var progressBar: ProgressBar
-    private lateinit var errorLayout: FrameLayout
+    private lateinit var rootLayout: FrameLayout
+    private var webView: WebView? = null
+    private lateinit var splashOverlay: FrameLayout
     private lateinit var splashTitleText: TextView
     private lateinit var splashStatusText: TextView
     private lateinit var splashSpinner: ProgressBar
@@ -40,11 +41,14 @@ class MainActivity : ComponentActivity() {
     private var fullscreenContainer: FrameLayout? = null
     private var hasPlayedAudio = false
     private var mainFrameFailed = false
+    private var pageReady = false
     private var retryAttempts = 0
     private val maxRetryAttempts = 10
     private val retryIntervalMs = 3000L
+    private val loadWatchdogTimeoutMs = 15000L
     private val retryHandler = Handler(Looper.getMainLooper())
     private var pendingRetryRunnable: Runnable? = null
+    private var loadWatchdogRunnable: Runnable? = null
 
     private val targetUrl = "https://yogesh-streamer-bridge.onrender.com/app"
 
@@ -52,16 +56,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Enable hardware acceleration & keep screen awake during live streams and movies
+        // Enable window hardware acceleration & keep TV screen awake during playback
         window.setFlags(
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        setImmersiveMode()
-
-        val rootLayout = FrameLayout(this).apply {
+        rootLayout = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -69,33 +71,13 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.parseColor("#070A12"))
         }
 
-        webView = WebView(this).apply {
+        splashOverlay = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
             setBackgroundColor(Color.parseColor("#070A12"))
-            isFocusable = true
-            isFocusableInTouchMode = true
-        }
-
-        progressBar = ProgressBar(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.CENTER
-            }
-            isIndeterminate = true
-        }
-
-        errorLayout = FrameLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.parseColor("#070A12"))
-            visibility = View.GONE
+            visibility = View.VISIBLE
             isFocusable = true
             isClickable = true
 
@@ -109,67 +91,133 @@ class MainActivity : ComponentActivity() {
                 setPadding(48, 48, 48, 48)
             }
 
+            val logoView = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.splash_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(180, 180).apply {
+                    bottomMargin = 24
+                }
+            }
+
             splashSpinner = ProgressBar(this@MainActivity).apply {
                 isIndeterminate = true
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = 28
+                    bottomMargin = 20
                 }
             }
 
             splashTitleText = TextView(this@MainActivity).apply {
-                text = "⚡ Waking Yogesh Streamer Cloud Server..."
+                text = "YOGESH STREAMER"
                 setTextColor(Color.parseColor("#E5A93B"))
-                textSize = 18f
+                textSize = 22f
                 gravity = Gravity.CENTER
-                setPadding(16, 0, 16, 12)
+                setPadding(16, 0, 16, 10)
             }
 
             splashStatusText = TextView(this@MainActivity).apply {
-                text = "Starting up... please wait a moment."
+                text = "⚡ Connecting to Cloud Cinema..."
                 setTextColor(Color.parseColor("#CBD5E1"))
-                textSize = 14f
+                textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(16, 0, 16, 0)
             }
 
+            splashBox.addView(logoView)
             splashBox.addView(splashSpinner)
             splashBox.addView(splashTitleText)
             splashBox.addView(splashStatusText)
             addView(splashBox)
 
             setOnClickListener {
-                cancelPendingRetry()
-                retryAttempts = 0
-                mainFrameFailed = false
-                visibility = View.GONE
-                progressBar.visibility = View.VISIBLE
-                webView.loadUrl(targetUrl)
+                retryNowManually()
             }
         }
 
-        rootLayout.addView(webView)
-        rootLayout.addView(progressBar)
-        rootLayout.addView(errorLayout)
+        // Safely create WebView so TVs with disabled/missing Android System WebView show clear instructions instead of crashing
+        val createdWebView = createSafeWebView()
+        webView = createdWebView
+
+        if (createdWebView != null) {
+            rootLayout.addView(createdWebView)
+        }
+        rootLayout.addView(splashOverlay)
         setContentView(rootLayout)
 
-        configureWebView()
+        // Apply immersive mode AFTER setContentView() for Android 11-14 TV stability
+        setImmersiveMode()
+
+        if (createdWebView == null) {
+            splashSpinner.visibility = View.GONE
+            splashTitleText.text = "📺 Android System WebView Required"
+            splashStatusText.text = "Please enable or update 'Android System WebView' in Google Play Store on your TV, then reopen Yogesh Streamer."
+            splashOverlay.visibility = View.VISIBLE
+            splashOverlay.isFocusable = true
+            splashOverlay.requestFocus()
+            return
+        }
+
+        configureWebView(createdWebView)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (customView != null) {
                     hideCustomView()
-                } else if (webView.canGoBack()) {
-                    webView.goBack()
+                } else if (webView?.canGoBack() == true) {
+                    webView?.goBack()
                 } else {
                     finish()
                 }
             }
         })
 
-        webView.loadUrl(targetUrl)
+        startInitialLoad(createdWebView)
+    }
+
+    private fun createSafeWebView(): WebView? {
+        return try {
+            WebView(this).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(Color.parseColor("#070A12"))
+                isFocusable = true
+                isFocusableInTouchMode = true
+            }
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            null
+        }
+    }
+
+    private fun startInitialLoad(wv: WebView) {
+        pageReady = false
+        mainFrameFailed = false
+        splashOverlay.visibility = View.VISIBLE
+        splashSpinner.visibility = View.VISIBLE
+        splashTitleText.text = "YOGESH STREAMER"
+        splashStatusText.text = "⚡ Connecting to Cloud Cinema..."
+        armLoadWatchdog()
+        wv.loadUrl(targetUrl)
+    }
+
+    private fun retryNowManually() {
+        val wv = webView ?: return
+        cancelPendingRetry()
+        cancelLoadWatchdog()
+        retryAttempts = 0
+        mainFrameFailed = false
+        pageReady = false
+        splashOverlay.visibility = View.VISIBLE
+        splashSpinner.visibility = View.VISIBLE
+        splashTitleText.text = "YOGESH STREAMER"
+        splashStatusText.text = "⚡ Reconnecting to Cloud Cinema..."
+        armLoadWatchdog()
+        wv.stopLoading()
+        wv.loadUrl(targetUrl)
     }
 
     private fun cancelPendingRetry() {
@@ -177,53 +225,79 @@ class MainActivity : ComponentActivity() {
         pendingRetryRunnable = null
     }
 
-    private fun scheduleColdStartRetry() {
+    private fun cancelLoadWatchdog() {
+        loadWatchdogRunnable?.let { retryHandler.removeCallbacks(it) }
+        loadWatchdogRunnable = null
+    }
+
+    private fun armLoadWatchdog() {
+        cancelLoadWatchdog()
+        val watchdog = Runnable {
+            if (!pageReady && !isFinishing) {
+                scheduleColdStartRetry("Waking cloud server (taking longer than usual)...")
+            }
+        }
+        loadWatchdogRunnable = watchdog
+        retryHandler.postDelayed(watchdog, loadWatchdogTimeoutMs)
+    }
+
+    private fun scheduleColdStartRetry(reason: String? = null) {
         mainFrameFailed = true
-        progressBar.visibility = View.GONE
-        errorLayout.visibility = View.VISIBLE
+        pageReady = false
+        cancelLoadWatchdog()
+        splashOverlay.visibility = View.VISIBLE
+        splashOverlay.isFocusable = true
+        splashOverlay.requestFocus()
         cancelPendingRetry()
 
         if (retryAttempts < maxRetryAttempts) {
             retryAttempts += 1
             splashSpinner.visibility = View.VISIBLE
-            splashTitleText.text = "⚡ Waking Yogesh Streamer Cloud Server..."
-            splashStatusText.text = "Attempt $retryAttempts/$maxRetryAttempts • Auto-retrying in 3 seconds..."
+            splashTitleText.text = "⚡ Waking Yogesh Streamer Cloud..."
+            val prefix = if (!reason.isNullOrBlank()) "$reason\n" else ""
+            splashStatusText.text = "${prefix}Attempt $retryAttempts/$maxRetryAttempts • Retrying in 3s... (Press OK to retry now)"
             val runnable = Runnable {
                 mainFrameFailed = false
-                webView.loadUrl(targetUrl)
+                armLoadWatchdog()
+                webView?.stopLoading()
+                webView?.loadUrl(targetUrl)
             }
             pendingRetryRunnable = runnable
             retryHandler.postDelayed(runnable, retryIntervalMs)
         } else {
             splashSpinner.visibility = View.GONE
-            splashTitleText.text = "☁️ Cloud Server Still Starting"
-            splashStatusText.text = "Tap screen or press OK on remote to retry now."
+            splashTitleText.text = "☁️ Could Not Reach Cloud Server"
+            splashStatusText.text = "Check your TV Wi-Fi/Ethernet connection, then press OK on remote to retry."
         }
     }
 
     private fun setImmersiveMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                )
             }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            )
+        } catch (t: Throwable) {
+            t.printStackTrace()
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView() {
-        webView.settings.apply {
+    private fun configureWebView(wv: WebView) {
+        wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
@@ -236,42 +310,68 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.2 (Android; LeanbackTV)"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.2.3 (Android; LeanbackTV)"
         }
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // NOTE: Do NOT call wv.setLayerType(View.LAYER_TYPE_HARDWARE, null) on WebView!
+        // The window is already hardware-accelerated; forcing an offscreen hardware layer
+        // on a full-screen 1080p/4K Android TV WebView exceeds GL_MAX_TEXTURE_SIZE and causes blank screens.
 
-        webView.addJavascriptInterface(AndroidNativeBridge(this), "AndroidBridge")
+        wv.addJavascriptInterface(AndroidNativeBridge(this), "AndroidBridge")
 
-        webView.webViewClient = object : WebViewClient() {
+        wv.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 mainFrameFailed = false
-                if (retryAttempts == 0) {
-                    progressBar.visibility = View.VISIBLE
-                    errorLayout.visibility = View.GONE
+                if (!pageReady) {
+                    splashOverlay.visibility = View.VISIBLE
+                    splashSpinner.visibility = View.VISIBLE
                 }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (!mainFrameFailed) {
+                    pageReady = true
                     cancelPendingRetry()
+                    cancelLoadWatchdog()
                     retryAttempts = 0
-                    progressBar.visibility = View.GONE
-                    errorLayout.visibility = View.GONE
+                    splashOverlay.visibility = View.GONE
+                    splashOverlay.isFocusable = false
+                    view?.requestFocus()
                 }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
-                    scheduleColdStartRetry()
+                    val desc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) error?.description?.toString() else null
+                    scheduleColdStartRetry(desc)
                 }
             }
 
             override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
                 if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 500) {
-                    scheduleColdStartRetry()
+                    scheduleColdStartRetry("Server waking up (HTTP ${errorResponse?.statusCode})")
                 }
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                // Recover gracefully if a low-RAM Android TV kills the WebView renderer process
+                try {
+                    view?.let { old ->
+                        rootLayout.removeView(old)
+                        old.destroy()
+                    }
+                    val fresh = createSafeWebView()
+                    webView = fresh
+                    if (fresh != null) {
+                        rootLayout.addView(fresh, 0)
+                        configureWebView(fresh)
+                        startInitialLoad(fresh)
+                    }
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
+                return true
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -289,7 +389,26 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        webView.webChromeClient = object : WebChromeClient() {
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                if (!pageReady && !mainFrameFailed) {
+                    if (newProgress in 1..99) {
+                        splashStatusText.text = "⚡ Loading Yogesh Streamer... $newProgress%"
+                    }
+                    if (newProgress >= 85) {
+                        // Reveal UI once DOM & scripts are ready even if slow remote posters are still streaming in
+                        pageReady = true
+                        cancelPendingRetry()
+                        cancelLoadWatchdog()
+                        retryAttempts = 0
+                        splashOverlay.visibility = View.GONE
+                        splashOverlay.isFocusable = false
+                        view?.requestFocus()
+                    }
+                }
+            }
+
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (customView != null) {
                     callback?.onCustomViewHidden()
@@ -336,8 +455,8 @@ class MainActivity : ComponentActivity() {
         // Spatial navigation support for Smart TV Remotes
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (errorLayout.visibility == View.VISIBLE) {
-                    errorLayout.performClick()
+                if (splashOverlay.visibility == View.VISIBLE) {
+                    retryNowManually()
                     return true
                 }
                 return super.onKeyDown(keyCode, event)
@@ -347,8 +466,8 @@ class MainActivity : ComponentActivity() {
                     hideCustomView()
                     return true
                 }
-                if (webView.canGoBack()) {
-                    webView.goBack()
+                if (webView?.canGoBack() == true) {
+                    webView?.goBack()
                     return true
                 }
             }
@@ -357,13 +476,16 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        webView.onPause()
+        webView?.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        webView?.onResume()
+        if (splashOverlay.visibility != View.VISIBLE) {
+            webView?.requestFocus()
+        }
         setImmersiveMode()
         if (!hasPlayedAudio) {
             hasPlayedAudio = true
@@ -373,8 +495,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cancelPendingRetry()
+        cancelLoadWatchdog()
         retryHandler.removeCallbacksAndMessages(null)
-        webView.destroy()
+        webView?.destroy()
+        webView = null
         super.onDestroy()
     }
 
@@ -407,6 +531,6 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.2.2"
+        fun getAppVersion(): String = "2.2.3"
     }
 }
