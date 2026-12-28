@@ -3886,10 +3886,14 @@ async function extractGDFlixDirect(gdUrl, qualityHint = '', sourceLabel = '9kMov
 function parseWordPressArticleCards(html, prefixId, sourceLabel, catLabel) {
     const metas = [];
     const seen = new Set();
-    const articles = [...html.matchAll(/<article[^>]*>([\s\S]*?)<\/article>/gi)];
+    let articles = [...html.matchAll(/<article[^>]*>([\s\S]*?)<\/article>/gi)];
+    if (articles.length === 0) {
+        articles = [...html.matchAll(/<figure[^>]*>([\s\S]*?)<\/figure>/gi)];
+    }
     for (const m of articles) {
         const block = m[1];
         const a = block.match(/<h[1-3][^>]*>[\s\S]*?<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i) ||
+                  block.match(/<figcaption[^>]*>[\s\S]*?<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i) ||
                   block.match(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*title="([^"]+)"/i);
         if (!a) continue;
         const postUrl = a[1].trim();
@@ -5677,7 +5681,19 @@ const nativeSouthFreakCatalog = {
         console.error('Error fetching upstream manifest:', err.message);
     }
 
-    // Safe fallback if upstream is unreachable
+    // Safe fallback if upstream is unreachable — still expose all native catalogs!
+    const fallbackNativeCatalogs = [
+        { type: 'tv', id: 'native_live_sports_tv', name: '⚡ Live Cricket & Sports (Direct 0ms HD)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'series', id: 'native_web_series', name: '🔥 Top Trending Web Series (Netflix, Prime, Hotstar)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'series', id: 'native_anikoto_series', name: '⚔️ AniKoto & Anime (Multi-Audio HD Anime)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'series', id: 'native_cartoons_series', name: '👶 Kids & Hindi Cartoons (Doraemon, Shinchan, Ben 10)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_gujarati_movies', name: '🦁 Gujarati Cinema Vault (140+ Blockbusters & Series)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_9kmovies_gujarati', name: '🎬 9kMovies Gujarati (Fast Direct HD)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_9kmovies_movies', name: '🎬 9kMovies Cinema (Bollywood, Dual-Audio & Gujarati)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_southfreak_movies', name: '🔥 SouthFreak (South Hindi Dubbed & Bollywood)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_hdhub4u_movies', name: '💎 HDHub4u (4K & 1080p Direct Engine)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_vegamovies_movies', name: '🍿 VegaMovies (4K HDR & Dual Audio)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] }
+    ];
     return {
         id: 'org.yogeshstreamer.addon',
         version: '1.2.1',
@@ -5686,14 +5702,14 @@ const nativeSouthFreakCatalog = {
         logo: BRAND_LOGO,
         background: BRAND_LOGO,
         types: ['movie', 'series', 'tv'],
-        idPrefixes: ['tt', 'cnc:'],
-        resources: ['stream'],
+        idPrefixes: ['tt', 'cnc:', 'native:'],
+        resources: ['stream', 'catalog', 'meta', 'subtitles'],
         behaviorHints: {
             configurable: false,
             configurationRequired: false,
             adult: false
         },
-        catalogs: []
+        catalogs: fallbackNativeCatalogs
     };
 }
 
