@@ -3722,8 +3722,9 @@
                     <select id="movies-source-select" class="source-select focusable" tabindex="0" onchange="changeMoviesSource(this.value)">
                         <option value="cnc_CastleTV_other" selected>🏰 Castle Movies (Instant In-Browser HLS • Movies Only)</option>
                         <option value="native_moviebox_movies">🍿 MovieBox Movies (Netflix / Prime / Bollywood • Direct MP4)</option>
-                        <option value="ALL">🌐 All Movie Engines (Castle + MovieBox + 9kMovies + SouthFreak + MoviesDrive + HDHub4u)</option>
-                        <option value="native_9kmovies_movies">🎬 Native 9kMovies (Gujarati, Bollywood & Dual-Audio Direct)</option>
+                        <option value="ALL">🌐 All Movie Engines (Castle + MovieBox + 9kMovies + RogMovies + MoviesDrive + HDHub4u)</option>
+                        <option value="native_9kmovies_movies">🎬 Native 9kMovies (Bollywood, South, Hollywood, Punjabi, Marathi & Gujarati)</option>
+                        <option value="native_rogmovies_movies">🚀 Native RogMovies (Bollywood, South Hindi Dubbed & Regional Direct)</option>
                         <option value="native_southfreak_movies">🔥 Native SouthFreak (South Hindi Dubbed & Bollywood)</option>
                         <option value="native_moviesdrive_movies">💎 Native MoviesDrive (High-Speed Cloud R2 • Dual Audio & Gujarati)</option>
                         <option value="native_uhdmovies_movies">👑 Native UHDMovies 4K HDR (2160p HEVC Dual-Audio)</option>
@@ -3768,7 +3769,8 @@
                         <option value="native_web_series" selected>🏰 Castle Web Series (Instant In-Browser HLS • Series Only)</option>
                         <option value="native_desiserials_series">📺 Desi Serials (StarPlus, Colors, Sony, Zee, SAB TV • Daily HD)</option>
                         <option value="native_moviebox_series">🍿 MovieBox Web Series (Netflix / Prime / K-Drama • Direct MP4)</option>
-                        <option value="ALL">🌐 All Series Engines (Castle + MovieBox + Desi Serials + HDHub4u)</option>
+                        <option value="native_9kmovies_series">🎬 Native 9kMovies Web Series (Netflix / Prime / Dual-Audio Direct)</option>
+                        <option value="ALL">🌐 All Series Engines (Castle + MovieBox + 9kMovies + Desi Serials + Anime)</option>
                         <option value="cnc_HDHub4U_series">💎 HDHub4u 4K / 1080p Ultra HD (MKV Multi-Audio)</option>
                         <option value="native_anikoto_series">⚔️ AniKoto Multi-Audio Anime Hub</option>
                         <option value="cnc_Toonix_other">🌟 Toonix (Anime & Hindi Cartoons)</option>
@@ -5570,6 +5572,7 @@
                         { type: 'movie', id: 'cnc_CastleTV_other' },
                         { type: 'movie', id: 'native_moviebox_movies' },
                         { type: 'movie', id: 'native_9kmovies_movies' },
+                        { type: 'movie', id: 'native_rogmovies_movies' },
                         { type: 'movie', id: 'native_southfreak_movies' },
                         { type: 'movie', id: 'native_moviesdrive_movies' },
                         { type: 'movie', id: 'native_hdhub4u_movies' },
@@ -5745,6 +5748,13 @@
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => [])
                     ];
+                } else if (sourceId === 'native_9kmovies_series') {
+                    fetchPromises = [
+                        fetch(`${API_BASE}/catalog/series/native_9kmovies_series.json`)
+                            .then(r => r.json())
+                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
+                            .catch(() => [])
+                    ];
                 } else if (sourceId === 'native_audiobooks') {
                     fetchPromises = [
                         fetch(`${API_BASE}/catalog/series/native_audiobooks.json`)
@@ -5759,6 +5769,10 @@
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => []),
                         fetch(`${API_BASE}/catalog/series/native_moviebox_series.json`)
+                            .then(r => r.json())
+                            .then(d => Array.isArray(d?.metas) ? d.metas : [])
+                            .catch(() => []),
+                        fetch(`${API_BASE}/catalog/series/native_9kmovies_series.json`)
                             .then(r => r.json())
                             .then(d => Array.isArray(d?.metas) ? d.metas : [])
                             .catch(() => []),
@@ -6291,13 +6305,35 @@
                     .catch(() => {}),
                 fetch(`${API_BASE}/catalog/movie/native_9kmovies_movies/search=${encQ}.json`)
                     .then(r => r.json())
-                    .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
+                    .then(d => {
+                        if (Array.isArray(d?.metas)) {
+                            d.metas.forEach(m => {
+                                if (m.type === 'series') matchedSeries.push(m);
+                                else matchedMovies.push(m);
+                            });
+                        }
+                    })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/movie/native_rogmovies_movies/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => {
+                        if (Array.isArray(d?.metas)) {
+                            d.metas.forEach(m => {
+                                if (m.type === 'series') matchedSeries.push(m);
+                                else matchedMovies.push(m);
+                            });
+                        }
+                    })
                     .catch(() => {}),
                 fetch(`${API_BASE}/catalog/movie/native_southfreak_movies/search=${encQ}.json`)
                     .then(r => r.json())
                     .then(d => { if (Array.isArray(d?.metas)) matchedMovies.push(...d.metas); })
                     .catch(() => {}),
                 fetch(`${API_BASE}/catalog/series/native_web_series/search=${encQ}.json`)
+                    .then(r => r.json())
+                    .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
+                    .catch(() => {}),
+                fetch(`${API_BASE}/catalog/series/native_9kmovies_series/search=${encQ}.json`)
                     .then(r => r.json())
                     .then(d => { if (Array.isArray(d?.metas)) matchedSeries.push(...d.metas); })
                     .catch(() => {}),

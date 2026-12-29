@@ -3409,9 +3409,88 @@ async function getNativeVegaMoviesStreams(slug) {
 }
 
 // ========================================================
-// 🚀 Native In-House Scraper: RogMovies Bollywood & Gujarati Provider
+// 🚀 Native In-House Scraper: RogMovies Bollywood, South Hindi Dubbed & Regional Provider
 // ========================================================
-async function getNativeRogMoviesStreams(slug, host = '') {
+let cachedRogCatalog = null;
+let lastRogCatalogFetch = 0;
+
+function parseRogMoviesCards(html, baseDomain) {
+    const metas = [];
+    const seenSlugs = new Set();
+    if (!html) return metas;
+    // Schema.org structured poster cards on rogmovies.hair
+    const cardRegex = /<a[^>]+href=["'](https?:\/\/[^"']*\/download-[^"']+)["'][^>]*itemprop=["']itemListElement["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = cardRegex.exec(html)) !== null) {
+        const href = m[1].trim();
+        const block = m[2];
+        const slug = href.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+|\/+$/g, '');
+        if (!slug || seenSlugs.has(slug)) continue;
+        const imgM = block.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["'][^>]*alt=["']([^"']*)["']/i) ||
+                     block.match(/<img[^>]+alt=["']([^"']*)["'][^>]*src=["'](https?:\/\/[^"']+)["']/i);
+        const poster = imgM ? (imgM[1].startsWith('http') ? imgM[1] : imgM[2]) : BRAND_LOGO;
+        const altRaw = imgM ? (imgM[1].startsWith('http') ? imgM[2] : imgM[1]) : '';
+        const pTextM = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+        const rawTitle = (altRaw || (pTextM ? pTextM[1].replace(/<[^>]+>/g, '') : ''))
+            .replace(/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s*\d{4}\s*/i, '')
+            .replace(/^Download\s+/i, '')
+            .replace(/&#038;|&amp;/g, '&')
+            .replace(/&#8211;|&#8212;|&ndash;|&mdash;/g, '-')
+            .replace(/&#8217;|&#039;/g, "'")
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!rawTitle) continue;
+        // Strict Family Safe Mode filter
+        if (/\b(18\+|adult|ullu|kooku|hot\s*web|desiflix|porn|xxx|erotic|uncut\s*hot)\b/i.test(rawTitle)) continue;
+        seenSlugs.add(slug);
+        const isSeries = /\b(season\s*\d+|s0?\d+e?\d*|web\s*series|complete\s*series|episode\s*\d+)\b/i.test(rawTitle) || slug.includes('season');
+        metas.push({
+            id: `native:rog:${slug}`,
+            name: rawTitle,
+            type: isSeries ? 'series' : 'movie',
+            poster: poster || BRAND_LOGO,
+            background: poster || BRAND_LOGO,
+            imdbRating: '8.0',
+            source: 'RogMovies',
+            description: `${rawTitle} • RogMovies Direct HD (Bollywood, South Hindi Dubbed & Regional)`
+        });
+    }
+    return metas;
+}
+
+async function getNativeRogMoviesCatalog(searchQuery = '') {
+    const q = String(searchQuery || '').trim();
+    const now = Date.now();
+    if (!q && cachedRogCatalog && (now - lastRogCatalogFetch < 900000)) {
+        return cachedRogCatalog;
+    }
+    try {
+        const domains = await getLiveDomains();
+        const baseDomain = (domains.rogmovies || 'https://rogmovies.hair').replace(/\/+$/, '');
+        const urls = q
+            ? [`${baseDomain}/?s=${encodeURIComponent(q)}`]
+            : [`${baseDomain}/`, `${baseDomain}/page/2/`, `${baseDomain}/page/3/`, `${baseDomain}/page/4/`];
+        const htmlPages = await Promise.all(
+            urls.map(u => fetchHtml(u, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': `${baseDomain}/` }, 6500).catch(() => ''))
+        );
+        const combined = htmlPages.flatMap(h => parseRogMoviesCards(h, baseDomain));
+        const dedup = [];
+        const seen = new Set();
+        for (const item of combined) {
+            if (!seen.has(item.id)) { seen.add(item.id); dedup.push(item); }
+        }
+        if (!q && dedup.length > 0) {
+            cachedRogCatalog = dedup;
+            lastRogCatalogFetch = now;
+        }
+        return dedup.length > 0 ? dedup : (!q ? (cachedRogCatalog || []) : []);
+    } catch (err) {
+        console.error('Error fetching RogMovies catalog:', err.message);
+        return !q ? (cachedRogCatalog || []) : [];
+    }
+}
+
+async function getNativeRogMoviesStreams(slug, host = '', skipMulti = false) {
     try {
         const streams = [];
         const [rogDirect, multiRes] = await Promise.all([
@@ -3494,7 +3573,7 @@ async function getNativeRogMoviesStreams(slug, host = '') {
                 } catch (e) {}
                 return found;
             })(),
-            resolveByTitleMultiEngine(slug, false, host).catch(() => ({ streams: [] }))
+            skipMulti ? Promise.resolve({ streams: [] }) : resolveByTitleMultiEngine(slug, false, host).catch(() => ({ streams: [] }))
         ]);
 
         const seenAll = new Set();
@@ -3774,6 +3853,8 @@ let cached9kGujarati = null;
 let last9kGujaratiFetch = 0;
 let cached9kMovies = null;
 let last9kMoviesFetch = 0;
+let cached9kSeries = null;
+let last9kSeriesFetch = 0;
 let cachedSouthFreak = null;
 let lastSouthFreakFetch = 0;
 
@@ -4176,6 +4257,30 @@ async function getNative9kMoviesCatalog(category = 'gujarati', searchQuery = '')
         return dedup.length > 0 ? dedup : (cached9kGujarati || []);
     }
 
+    if (category === 'series') {
+        if (cached9kSeries && (now - last9kSeriesFetch < 900000)) return cached9kSeries;
+        const serPages = await Promise.all([
+            fetch9kMoviesHtml('/category/web-series/'),
+            fetch9kMoviesHtml('/category/web-series/page/2/'),
+            fetch9kMoviesHtml('/category/web-series/page/3/'),
+            fetch9kMoviesHtml('/category/web-series/page/4/'),
+            fetch9kMoviesHtml('/category/web-series/page/5/')
+        ]);
+        const combined = serPages.flatMap(html =>
+            parseWordPressArticleCards(html, 'native:9k:', '9kMovies Series', 'WEB SERIES').map(m => ({ ...m, type: 'series' }))
+        );
+        const dedup = [];
+        const seen = new Set();
+        for (const item of combined) {
+            if (!seen.has(item.id)) { seen.add(item.id); dedup.push(item); }
+        }
+        if (dedup.length > 0) {
+            cached9kSeries = dedup;
+            last9kSeriesFetch = now;
+        }
+        return dedup.length > 0 ? dedup : (cached9kSeries || []);
+    }
+
     if (cached9kMovies && (now - last9kMoviesFetch < 900000)) return cached9kMovies;
     const catDefs = [
         ['/', '9KMOVIES'],
@@ -4375,7 +4480,7 @@ async function resolveByTitleMultiEngine(rawSlug, preferSeries = false, host = '
     const isMatch = (candName) => isStrictTitleMatch(matchTarget, candName) || (altMatchTarget && isStrictTitleMatch(altMatchTarget, candName));
     const streams = [];
 
-    const [nineKRes, castleRes, mdriveRes, hdhubRes] = await Promise.all([
+    const [nineKRes, castleRes, mdriveRes, hdhubRes, rogRes] = await Promise.all([
         (async () => {
             try {
                 let matches = await getNative9kMoviesCatalog('search', clean);
@@ -4454,14 +4559,30 @@ async function resolveByTitleMultiEngine(rawSlug, preferSeries = false, host = '
                 }
             } catch (e) {}
             return [];
+        })(),
+        (async () => {
+            try {
+                let rog = await getNativeRogMoviesCatalog(shortQ);
+                let exact = (rog || []).find(m => m.id.startsWith('native:rog:') && isMatch(m.name));
+                if (!exact && altClean && altClean !== clean) {
+                    rog = await getNativeRogMoviesCatalog(altClean);
+                    exact = (rog || []).find(m => m.id.startsWith('native:rog:') && isMatch(m.name));
+                }
+                if (exact) {
+                    const rogSlug = exact.id.slice('native:rog:'.length);
+                    const rogStreams = await getNativeRogMoviesStreams(rogSlug, host, true);
+                    return rogStreams?.streams || [];
+                }
+            } catch (e) {}
+            return [];
         })()
     ]);
 
-    // For Gujarati titles, prioritize verified 9kMovies, HDHub4u & MoviesDrive alongside verified Gujarati Castle streams
+    // For Gujarati titles, prioritize verified 9kMovies, HDHub4u, MoviesDrive & RogMovies alongside verified Gujarati Castle streams
     if (isGujaratiReq) {
-        streams.push(...nineKRes, ...hdhubRes, ...mdriveRes, ...castleRes);
+        streams.push(...nineKRes, ...hdhubRes, ...mdriveRes, ...rogRes, ...castleRes);
     } else {
-        streams.push(...castleRes, ...nineKRes, ...hdhubRes, ...mdriveRes);
+        streams.push(...castleRes, ...nineKRes, ...hdhubRes, ...mdriveRes, ...rogRes);
     }
     return { streams };
 }
@@ -5908,6 +6029,24 @@ const native9kMoviesCatalog = {
                     { name: 'skip', isRequired: false }
                 ]
             };
+const native9kSeriesCatalog = {
+                type: 'series',
+                id: 'native_9kmovies_series',
+                name: '📺 9kMovies Web Series (Netflix, Prime, Hotstar • Dual Audio)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+const nativeRogMoviesCatalog = {
+                type: 'movie',
+                id: 'native_rogmovies_movies',
+                name: '🚀 RogMovies (Bollywood, South Hindi Dubbed & Regional)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
 const nativeSouthFreakCatalog = {
                 type: 'movie',
                 id: 'native_southfreak_movies',
@@ -5917,7 +6056,7 @@ const nativeSouthFreakCatalog = {
                     { name: 'skip', isRequired: false }
                 ]
             };
-            const finalCatalogs = [nativeSportsCatalog, nativeWebSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, native9kGujaratiCatalog, native9kMoviesCatalog, nativeSouthFreakCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
+            const finalCatalogs = [nativeSportsCatalog, nativeWebSeriesCatalog, native9kSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, native9kGujaratiCatalog, native9kMoviesCatalog, nativeRogMoviesCatalog, nativeSouthFreakCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
             cachedManifest = {
                 id: 'org.yogeshstreamer.addon',
                 version: '1.2.1',
@@ -5955,11 +6094,13 @@ const nativeSouthFreakCatalog = {
     const fallbackNativeCatalogs = [
         { type: 'tv', id: 'native_live_sports_tv', name: '⚡ Live Cricket & Sports (Direct 0ms HD)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_web_series', name: '🔥 Top Trending Web Series (Netflix, Prime, Hotstar)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'series', id: 'native_9kmovies_series', name: '📺 9kMovies Web Series (Netflix, Prime, Hotstar • Dual Audio)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_anikoto_series', name: '⚔️ AniKoto & Anime (Multi-Audio HD Anime)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_cartoons_series', name: '👶 Kids & Hindi Cartoons (Doraemon, Shinchan, Ben 10)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_gujarati_movies', name: '🦁 Gujarati Cinema Vault (140+ Blockbusters & Series)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_9kmovies_gujarati', name: '🎬 9kMovies Gujarati (Fast Direct HD)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_9kmovies_movies', name: '🎬 9kMovies Cinema (Bollywood, Dual-Audio & Gujarati)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_rogmovies_movies', name: '🚀 RogMovies (Bollywood, South Hindi Dubbed & Regional)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_southfreak_movies', name: '🔥 SouthFreak (South Hindi Dubbed & Bollywood)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_hdhub4u_movies', name: '💎 HDHub4u (4K & 1080p Direct Engine)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'movie', id: 'native_vegamovies_movies', name: '🍿 VegaMovies (4K HDR & Dual Audio)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] }
@@ -7800,6 +7941,23 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        if (pathname.includes('native_9kmovies_series')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const metas = await getNative9kMoviesCatalog('series', searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
+        if (pathname.includes('native_rogmovies_movies') || pathname.includes('native_rogmovies_series')) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            const rawMetas = await getNativeRogMoviesCatalog(searchQuery);
+            const metas = pathname.includes('_series')
+                ? rawMetas.filter(m => m.type === 'series')
+                : rawMetas;
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_southfreak_movies')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
             const metas = await getNativeSouthFreakCatalog(searchQuery);
@@ -8157,22 +8315,24 @@ const server = http.createServer(async (req, res) => {
         if (decodedMetaPath.includes('native:9k:')) {
             const encoded9k = decodedMetaPath.split('native:9k:')[1].replace(/\.json$/, '');
             const fullId9k = `native:9k:${encoded9k}`;
-            let pool9k = [...(cached9kGujarati || []), ...(cached9kMovies || [])];
+            let pool9k = [...(cached9kGujarati || []), ...(cached9kMovies || []), ...(cached9kSeries || [])];
             let item9k = pool9k.find(m => m.id === fullId9k);
             if (!item9k) {
-                const [gujList, movList] = await Promise.all([
+                const [gujList, movList, serList] = await Promise.all([
                     getNative9kMoviesCatalog('gujarati').catch(() => []),
-                    getNative9kMoviesCatalog('movies').catch(() => [])
+                    getNative9kMoviesCatalog('movies').catch(() => []),
+                    getNative9kMoviesCatalog('series').catch(() => [])
                 ]);
-                item9k = [...gujList, ...movList].find(m => m.id === fullId9k);
+                item9k = [...gujList, ...movList, ...serList].find(m => m.id === fullId9k);
             }
             if (!item9k) {
                 const decodedUrl = decodeB64Url(encoded9k) || '';
                 const slugTitle = decodedUrl.replace(/\/+$/, '').split('/').pop()?.replace(/-/g, ' ').trim() || '9kMovies Title';
+                const isSer = decodedMetaPath.startsWith('/meta/series/') || /\b(season|s0?\d+|series)\b/i.test(slugTitle);
                 item9k = {
                     id: fullId9k,
                     name: slugTitle,
-                    type: 'movie',
+                    type: isSer ? 'series' : 'movie',
                     poster: BRAND_LOGO,
                     background: BRAND_LOGO,
                     description: `${slugTitle} • 9kMovies Direct HD (UploadFlix + HubCloud + GDFlix)`
@@ -8180,6 +8340,31 @@ const server = http.createServer(async (req, res) => {
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: item9k }));
+            return;
+        }
+        // 🚀 Native RogMovies Meta Resolver
+        if (decodedMetaPath.includes('native:rog:')) {
+            const slugRog = decodedMetaPath.split('native:rog:')[1].replace(/\.json$/, '');
+            const fullIdRog = `native:rog:${slugRog}`;
+            let itemRog = (cachedRogCatalog || []).find(m => m.id === fullIdRog);
+            if (!itemRog) {
+                const rogList = await getNativeRogMoviesCatalog().catch(() => []);
+                itemRog = rogList.find(m => m.id === fullIdRog);
+            }
+            if (!itemRog) {
+                const cleanName = slugRog.replace(/^download-/i, '').replace(/-/g, ' ').trim() || 'RogMovies Title';
+                const isSer = decodedMetaPath.startsWith('/meta/series/') || /\b(season|s0?\d+|series)\b/i.test(cleanName);
+                itemRog = {
+                    id: fullIdRog,
+                    name: cleanName,
+                    type: isSer ? 'series' : 'movie',
+                    poster: BRAND_LOGO,
+                    background: BRAND_LOGO,
+                    description: `${cleanName} • RogMovies Direct HD (HubCloud + Google Direct)`
+                };
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: itemRog }));
             return;
         }
         // 🔥 Native SouthFreak Meta Resolver
