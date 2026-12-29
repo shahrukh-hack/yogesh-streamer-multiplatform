@@ -167,7 +167,16 @@ function fetchJson(targetUrl, extraHeaders = {}, timeoutMs = 10000) {
     });
 }
 
+let cncUpstreamCircuitUntil = 0;
+
 async function fetchJsonWithFailover(apiPath) {
+    // 100% Native Self-Hosted Mode: do NOT rely on dead cncverse.dpdns.org unless explicitly opted in
+    if (process.env.ENABLE_CNC_UPSTREAM !== 'true') {
+        throw new Error('Native-only mode active (CNCVerse upstream disabled)');
+    }
+    if (Date.now() < cncUpstreamCircuitUntil) {
+        throw new Error('CNCVerse upstream circuit open');
+    }
     let lastError = null;
     const cleanPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
     for (const base of UPSTREAM_RESOLVERS) {
@@ -177,6 +186,9 @@ async function fetchJsonWithFailover(apiPath) {
             if (res) return res;
         } catch (err) {
             lastError = err;
+            if (String(err.message || '').includes('403')) {
+                cncUpstreamCircuitUntil = Date.now() + 900000; // 15m cooldown
+            }
             console.warn(`Upstream resolver ${base} failed for ${cleanPath}: ${err.message}`);
         }
     }
@@ -3629,7 +3641,22 @@ function normalizeMatchTitle(raw) {
         .trim();
 }
 
+const CONFLICTING_LANG_REGEX = /\b(tamil|telugu|malayalam|kannada|bengali|bangla|punjabi|marathi|bhojpuri|korean|japanese|chinese|mandarin|cantonese|spanish|french|german|turkish|russian)\b/i;
+
+function hasConflictingLanguage(requestedRaw, candidateRaw) {
+    const reqLow = String(requestedRaw || '').toLowerCase();
+    const candLow = String(candidateRaw || '').toLowerCase();
+    if (/\b(gujarati|gujrati)\b/.test(reqLow)) {
+        if (CONFLICTING_LANG_REGEX.test(candLow) && !/\b(gujarati|gujrati)\b/.test(candLow)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function isStrictTitleMatch(requestedRaw, candidateRaw) {
+    if (hasConflictingLanguage(requestedRaw, candidateRaw)) return false;
+
     const reqNorm = normalizeMatchTitle(requestedRaw);
     const candNorm = normalizeMatchTitle(candidateRaw);
     if (!reqNorm || !candNorm) return false;
@@ -3656,7 +3683,7 @@ function isStrictTitleMatch(requestedRaw, candidateRaw) {
     for (const t of reqSet) if (candSet.has(t)) hits++;
     const reqRatio = hits / reqSet.size;
     const candRatio = hits / candSet.size;
-    return reqRatio >= 0.75 && candRatio >= 0.65;
+    return hits >= 2 && reqRatio >= 0.85 && candRatio >= 0.80;
 }
 
 function encodeB64Url(str) {
@@ -3682,7 +3709,7 @@ async function probeDirectVideo206(startUrl, extraHeaders = {}, timeoutMs = 5500
     let current = String(startUrl || '').trim().replace(/ /g, '%20');
     if (!current.startsWith('http')) return null;
 
-    for (let hop = 0; hop < 4; hop++) {
+    for (let hop = 0; hop < 5; hop++) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
         try {
@@ -3692,7 +3719,7 @@ async function probeDirectVideo206(startUrl, extraHeaders = {}, timeoutMs = 5500
                 signal: ctrl.signal,
                 headers: {
                     'User-Agent': REDOWAN_BROWSER_UA,
-                    'Range': 'bytes=64-127',
+                    'Range': 'bytes=0-1',
                     ...extraHeaders
                 }
             });
@@ -3711,15 +3738,31 @@ async function probeDirectVideo206(startUrl, extraHeaders = {}, timeoutMs = 5500
                 !ct.startsWith('text/css') &&
                 !ct.startsWith('application/json') &&
                 !ct.startsWith('image/')) {
-                return { url: current, contentType: ct };
+                return { url: current, contentType: ct, verified: true };
             }
+            // Explicit HTTP 404/403/410/HTML/JSON -> definitely dead, never emit!
             return null;
         } catch (e) {
             clearTimeout(timer);
+            // Network timeout only (e.g. datacenter throttled): allow trusted direct CDN URLs for ExoPlayer
+            if (e && (e.name === 'AbortError' || String(e.message || '').toLowerCase().includes('timeout')) && isTrustedDirectMediaUrl(current)) {
+                return { url: current, contentType: '', verified: false };
+            }
             return null;
         }
     }
     return null;
+}
+
+function isTrustedDirectMediaUrl(rawUrl) {
+    const low = String(rawUrl || '').toLowerCase();
+    if (!low.startsWith('http') || low.includes('pixeldrain')) return false;
+    if (/\.(mkv|mp4|m3u8)(\?|$)/i.test(low)) return true;
+    return low.includes('uploadflix.net:8080/d/') ||
+           low.includes('r2.cloudflarestorage.com') ||
+           low.includes('r2.dev/') ||
+           low.includes('googleusercontent.com') ||
+           low.includes('fsl.');
 }
 
 async function extractUploadFlixDirect(rawUrl, qualityHint = '') {
@@ -3736,7 +3779,7 @@ async function extractUploadFlixDirect(rawUrl, qualityHint = '') {
 
         const findCandidates = (html) => {
             const out = [];
-            for (const m of html.matchAll(/href="(https?:\/\/[^"]+)"/gi)) {
+            for (const m of html.matchAll(/href=["'](https?:\/\/[^"']+)["']/gi)) {
                 const u = m[1].replace(/&amp;/g, '&').trim();
                 const low = u.toLowerCase();
                 if ((low.includes('/d/') || low.endsWith('.mkv') || low.endsWith('.mp4')) &&
@@ -3750,7 +3793,7 @@ async function extractUploadFlixDirect(rawUrl, qualityHint = '') {
         let candidates = findCandidates(initHtml);
         if (candidates.length === 0) {
             const formParams = new URLSearchParams();
-            const inputs = [...initHtml.matchAll(/<input[^>]+name="([^"]+)"[^>]*value="([^"]*)"/gi)];
+            const inputs = [...initHtml.matchAll(/<input[^>]+name=["']([^"']+)["'][^>]*value=["']([^"']*)["']/gi)];
             if (inputs.length > 0) {
                 inputs.forEach(m => formParams.set(m[1], m[2]));
             } else {
@@ -3776,15 +3819,15 @@ async function extractUploadFlixDirect(rawUrl, qualityHint = '') {
         }
 
         const results = [];
-        for (const cand of candidates.slice(0, 2)) {
-            const verified = await probeDirectVideo206(cand);
-            if (verified) {
-                const q = qualityHint || inferQualityLabel(cand);
-                const isMp4 = /\.mp4(\?|$)/i.test(verified.url) || verified.contentType.includes('mp4');
+        for (const cand of candidates.slice(0, 3)) {
+            const probed = await probeDirectVideo206(cand);
+            if (probed && probed.url) {
+                const q = qualityHint || inferQualityLabel(probed.url);
+                const isMp4 = /\.mp4(\?|$)/i.test(probed.url) || (probed.contentType || '').includes('mp4');
                 results.push({
                     name: `⚡ [UploadFlix ${q}] ${isMp4 ? 'Direct MP4' : 'Direct HD'}`,
-                    title: `9kMovies • UploadFlix ${q} Verified High-Speed Stream`,
-                    url: verified.url,
+                    title: `9kMovies • UploadFlix ${q} ${probed.verified ? 'Verified' : 'Direct ExoPlayer'} Stream`,
+                    url: probed.url,
                     isWebPlayable: isMp4,
                     behaviorHints: { notWebReady: !isMp4 }
                 });
@@ -3798,36 +3841,43 @@ async function extractUploadFlixDirect(rawUrl, qualityHint = '') {
 
 async function extractHubCloudDirect(hubUrl, qualityHint = '', sourceLabel = '9kMovies') {
     try {
-        const hcHtml = await fetchHtml(hubUrl, { 'User-Agent': REDOWAN_BROWSER_UA }, 5500);
-        const gm = hcHtml.match(/href="(https?:\/\/gamerxyt\.com\/hubcloud\.php[^"]+)"/i) ||
+        const hcHtml = await fetchHtml(hubUrl, { 'User-Agent': REDOWAN_BROWSER_UA }, 6000);
+        const gm = hcHtml.match(/href=["'](https?:\/\/gamerxyt\.com\/hubcloud\.php[^"']+)["']/i) ||
+                   hcHtml.match(/href=["'](https?:\/\/[^"']*hubcloud\.php[^"']+)["']/i) ||
                    hcHtml.match(/var\s+url\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
         const targetUrl = gm ? gm[1].replace(/&amp;/g, '&') : hubUrl;
-        const gHtml = targetUrl === hubUrl ? hcHtml : await fetchHtml(targetUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': hubUrl }, 5500);
+        const gHtml = targetUrl === hubUrl ? hcHtml : await fetchHtml(targetUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': hubUrl }, 6000);
 
-        const rawLinks = [...gHtml.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
+        const rawLinks = [...gHtml.matchAll(/href=["'](https?:\/\/[^"']+)["']/gi)]
             .map(m => m[1].replace(/&amp;/g, '&').trim());
 
         const candidates = [];
+        const seenCand = new Set();
         for (const u of rawLinks) {
             const low = u.toLowerCase();
-            if (low.includes('jsdelivr') || low.includes('.css') || low.includes('.js') || low.includes('t.me/') || low.includes('/admin')) continue;
-            if (low.includes('r2.cloudflarestorage.com') || low.includes('r2.dev') || low.includes('workers.dev') || low.includes('fsl.') || low.includes('googleusercontent.com')) {
-                candidates.push({ url: u, tag: 'Cloud CDN' });
+            if (low.includes('jsdelivr') || low.includes('.css') || low.includes('.js') || low.includes('t.me/') || low.includes('/admin') || low.includes('winexch') || low.includes('tinyurl') || low.includes('google.com/search')) continue;
+            let candObj = null;
+            if (low.includes('r2.cloudflarestorage.com') || low.includes('r2.dev') || low.includes('workers.dev') || low.includes('fsl.') || low.includes('fsl-') || low.includes('hubcdn') || low.includes('gpdl') || low.includes('pub-') || low.includes('googleusercontent.com')) {
+                candObj = { url: u, tag: 'Cloud CDN' };
             } else if (low.includes('pixeldrain') && low.includes('/u/')) {
                 const pxId = u.split('/u/')[1].split(/[/?]/)[0];
-                if (pxId) candidates.push({ url: `https://pixeldrain.com/api/file/${pxId}`, tag: 'PixelDrain' });
+                if (pxId) candObj = { url: `https://pixeldrain.com/api/file/${pxId}`, tag: 'PixelDrain' };
+            }
+            if (candObj && !seenCand.has(candObj.url)) {
+                seenCand.add(candObj.url);
+                candidates.push(candObj);
             }
         }
 
-        const checked = await Promise.all(candidates.slice(0, 4).map(async (c) => {
-            const verified = await probeDirectVideo206(c.url);
-            if (!verified) return null;
-            const q = qualityHint || inferQualityLabel(verified.url);
-            const isMp4 = /\.mp4(\?|$)/i.test(verified.url) || verified.contentType.includes('mp4');
+        const checked = await Promise.all(candidates.slice(0, 6).map(async (c) => {
+            const probed = await probeDirectVideo206(c.url);
+            if (!probed || !probed.url) return null;
+            const q = qualityHint || inferQualityLabel(probed.url);
+            const isMp4 = /\.mp4(\?|$)/i.test(probed.url) || (probed.contentType || '').includes('mp4');
             return {
                 name: `💎 [HubCloud ${c.tag}] ${q}`,
-                title: `${sourceLabel} • HubCloud ${c.tag} ${q} Verified Direct Stream`,
-                url: verified.url,
+                title: `${sourceLabel} • HubCloud ${c.tag} ${q} ${probed.verified ? 'Verified' : 'Direct ExoPlayer'} Stream`,
+                url: probed.url,
                 isWebPlayable: isMp4,
                 behaviorHints: { notWebReady: !isMp4 }
             };
@@ -3849,30 +3899,36 @@ async function extractGDFlixDirect(gdUrl, qualityHint = '', sourceLabel = '9kMov
         const resolvedUrl = res.url || gdUrl;
         const base = new URL(resolvedUrl).origin;
         const html = await res.text();
-        const rawLinks = [...html.matchAll(/href="([^"]+)"/gi)].map(m => m[1].replace(/&amp;/g, '&').trim());
+        const rawLinks = [...html.matchAll(/href=["']([^"']+)["']/gi)].map(m => m[1].replace(/&amp;/g, '&').trim());
 
         const candidates = [];
+        const seenCand = new Set();
         for (const href of rawLinks) {
             if (!href || href === '#' || href.includes('.css') || href.includes('.js') || href.includes('/login')) continue;
             const abs = href.startsWith('http') ? href : `${base}${href.startsWith('/') ? '' : '/'}${href}`;
             const low = abs.toLowerCase();
-            if (low.includes('r2.dev') || low.includes('r2.cloudflarestorage.com') || low.includes('instadl.') || (low.includes('workers.dev') && !low.includes('multiup'))) {
-                candidates.push({ url: abs, tag: 'GDFlix R2' });
+            let candObj = null;
+            if (low.includes('r2.dev') || low.includes('r2.cloudflarestorage.com') || low.includes('instadl.') || low.includes('pub-') || (low.includes('workers.dev') && !low.includes('multiup'))) {
+                candObj = { url: abs, tag: 'GDFlix R2' };
             } else if (low.includes('pixeldrain') && low.includes('/u/')) {
                 const pxId = abs.split('/u/')[1].split(/[/?]/)[0];
-                if (pxId) candidates.push({ url: `https://pixeldrain.com/api/file/${pxId}`, tag: 'GDFlix PixelDrain' });
+                if (pxId) candObj = { url: `https://pixeldrain.com/api/file/${pxId}`, tag: 'GDFlix PixelDrain' };
+            }
+            if (candObj && !seenCand.has(candObj.url)) {
+                seenCand.add(candObj.url);
+                candidates.push(candObj);
             }
         }
 
-        const checked = await Promise.all(candidates.slice(0, 4).map(async (c) => {
-            const verified = await probeDirectVideo206(c.url);
-            if (!verified) return null;
-            const q = qualityHint || inferQualityLabel(verified.url);
-            const isMp4 = /\.mp4(\?|$)/i.test(verified.url) || verified.contentType.includes('mp4');
+        const checked = await Promise.all(candidates.slice(0, 5).map(async (c) => {
+            const probed = await probeDirectVideo206(c.url);
+            if (!probed || !probed.url) return null;
+            const q = qualityHint || inferQualityLabel(probed.url);
+            const isMp4 = /\.mp4(\?|$)/i.test(probed.url) || (probed.contentType || '').includes('mp4');
             return {
                 name: `🚀 [${c.tag}] ${q}`,
-                title: `${sourceLabel} • ${c.tag} ${q} Direct Stream`,
-                url: verified.url,
+                title: `${sourceLabel} • ${c.tag} ${q} ${probed.verified ? 'Verified' : 'Direct ExoPlayer'} Stream`,
+                url: probed.url,
                 isWebPlayable: isMp4,
                 behaviorHints: { notWebReady: !isMp4 }
             };
@@ -3996,36 +4052,36 @@ async function getNative9kMoviesStreams(rawId) {
         const html = await fetchHtml(postUrl, { 'User-Agent': REDOWAN_BROWSER_UA }, 7000);
         if (!html) return { streams: [] };
 
-        // Extract entry links (linkszilla, mobilejsr, or direct hubcloud/uploadflix/gdflix)
+        // Extract entry links (linkszilla, or direct hubcloud/uploadflix/gdflix/gdlink)
         const entryLinks = [];
         const seenEntry = new Set();
-        for (const m of html.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+        for (const m of html.matchAll(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
             const href = m[1].replace(/&amp;/g, '&').trim();
             const text = m[2].replace(/<[^>]+>/g, '').trim();
             if (!href || seenEntry.has(href)) continue;
             if (/9kmovies\.|t\.me\/|desilinks\.|facebook|twitter|whatsapp|instagram|google\.com|\/category\/|\/tag\/|\/author\/|\.(?:jpg|jpeg|png|webp|css|js)$/i.test(href)) continue;
-            if (/linkszilla\.|uploadflix\.|hubcloud\.|gdflix\./i.test(href)) {
+            if (/linkszilla\.|uploadflix\.|hubcloud\.|gdflix\.|gdlink\./i.test(href)) {
                 seenEntry.add(href);
                 entryLinks.push({ url: href, quality: inferQualityLabel(text) });
             }
         }
 
-        // Unwrap up to 3 quality groups (1080p, 720p, 480p) in parallel
+        // Unwrap up to 4 quality groups (1080p, 720p, 480p, extra) in parallel
         const mirrorJobs = [];
         const seenMirrors = new Set();
 
-        await Promise.all(entryLinks.slice(0, 3).map(async (entry) => {
+        await Promise.all(entryLinks.slice(0, 4).map(async (entry) => {
             try {
                 if (/linkszilla\./i.test(entry.url)) {
-                    const lzHtml = await fetchHtml(entry.url, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': postUrl }, 6000);
-                    for (const lm of lzHtml.matchAll(/href="(https?:\/\/[^"]+)"/gi)) {
+                    const lzHtml = await fetchHtml(entry.url, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': postUrl }, 6500);
+                    for (const lm of lzHtml.matchAll(/href=["'](https?:\/\/[^"']+)["']/gi)) {
                         const u = lm[1].replace(/&amp;/g, '&').trim();
-                        if (/uploadflix\.|hubcloud\.|gdflix\./i.test(u) && !seenMirrors.has(u)) {
+                        if (/uploadflix\.|hubcloud\.|gdflix\.|gdlink\./i.test(u) && !seenMirrors.has(u)) {
                             seenMirrors.add(u);
                             mirrorJobs.push({ url: u, quality: entry.quality });
                         }
                     }
-                } else if (/uploadflix\.|hubcloud\.|gdflix\./i.test(entry.url)) {
+                } else if (/uploadflix\.|hubcloud\.|gdflix\.|gdlink\./i.test(entry.url)) {
                     if (!seenMirrors.has(entry.url)) {
                         seenMirrors.add(entry.url);
                         mirrorJobs.push({ url: entry.url, quality: entry.quality });
@@ -4034,10 +4090,10 @@ async function getNative9kMoviesStreams(rawId) {
             } catch (e) {}
         }));
 
-        const extracted = await Promise.all(mirrorJobs.slice(0, 9).map(async (job) => {
+        const extracted = await Promise.all(mirrorJobs.slice(0, 12).map(async (job) => {
             if (/uploadflix\./i.test(job.url)) return extractUploadFlixDirect(job.url, job.quality);
             if (/hubcloud\./i.test(job.url)) return extractHubCloudDirect(job.url, job.quality, '9kMovies');
-            if (/gdflix\./i.test(job.url)) return extractGDFlixDirect(job.url, job.quality, '9kMovies');
+            if (/gdflix\.|gdlink\./i.test(job.url)) return extractGDFlixDirect(job.url, job.quality, '9kMovies');
             return [];
         }));
 
@@ -4052,10 +4108,10 @@ async function getNative9kMoviesStreams(rawId) {
             }
         }
 
-        // Rank MP4/web-playable first, then 1080p -> 720p -> 480p
+        // Rank verified + MP4/web-playable first, then 1080p -> 720p -> 480p
         const qRank = (s) => {
             const n = `${s.name} ${s.title}`.toLowerCase();
-            return (s.isWebPlayable ? 10 : 0) + (n.includes('1080') ? 5 : n.includes('720') ? 3 : 1);
+            return (s.isWebPlayable ? 12 : 0) + (n.includes('verified') ? 6 : 0) + (n.includes('1080') ? 5 : n.includes('720') ? 3 : 1);
         };
         streams.sort((a, b) => qRank(b) - qRank(a));
         return { streams };
@@ -4110,19 +4166,19 @@ async function getNativeSouthFreakStreams(rawId) {
 
         const mirrors = [];
         const seen = new Set();
-        for (const m of html.matchAll(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+        for (const m of html.matchAll(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
             const u = m[1].replace(/&amp;/g, '&').trim();
             const txt = m[2].replace(/<[^>]+>/g, '').trim();
-            if (/hubcloud\.|gdflix\.|uploadflix\./i.test(u) && !seen.has(u)) {
+            if (/hubcloud\.|gdflix\.|gdlink\.|uploadflix\./i.test(u) && !seen.has(u)) {
                 seen.add(u);
                 mirrors.push({ url: u, quality: inferQualityLabel(txt) });
             }
         }
 
-        const extracted = await Promise.all(mirrors.slice(0, 6).map(async (job) => {
+        const extracted = await Promise.all(mirrors.slice(0, 8).map(async (job) => {
             if (/uploadflix\./i.test(job.url)) return extractUploadFlixDirect(job.url, job.quality);
             if (/hubcloud\./i.test(job.url)) return extractHubCloudDirect(job.url, job.quality, 'SouthFreak');
-            if (/gdflix\./i.test(job.url)) return extractGDFlixDirect(job.url, job.quality, 'SouthFreak');
+            if (/gdflix\.|gdlink\./i.test(job.url)) return extractGDFlixDirect(job.url, job.quality, 'SouthFreak');
             return [];
         }));
 
@@ -4142,17 +4198,33 @@ async function getNativeSouthFreakStreams(rawId) {
     }
 }
 
-async function resolveByTitleMultiEngine(rawSlug, preferSeries = false) {
-    const clean = normalizeMatchTitle(rawSlug);
+async function resolveByTitleMultiEngine(rawSlug, preferSeries = false, host = '') {
+    const rawStr = String(rawSlug || '');
+    const isGujaratiReq = /\b(gujarati|gujrati)\b/i.test(rawStr);
+    // Support parenthetical alternate titles like "Chhello Show (Last Film Show) (2021)"
+    const primaryTitlePart = rawStr.replace(/\([^)]*\)/g, ' ');
+    const parenMatch = rawStr.match(/\(([A-Za-z][A-Za-z0-9\s:'&-]{2,})\)/);
+    const altTitlePart = parenMatch ? parenMatch[1] : '';
+
+    const clean = normalizeMatchTitle(primaryTitlePart) || normalizeMatchTitle(rawStr);
+    const altClean = altTitlePart ? normalizeMatchTitle(altTitlePart) : '';
     if (!clean) return { streams: [] };
     const shortQ = clean.split(/\s+/).slice(0, 4).join(' ');
+    const reqYear = extractTitleYear(rawStr);
+    const matchTarget = `${clean}${reqYear ? ' ' + reqYear : ''}${isGujaratiReq ? ' gujarati' : ''}`;
+    const altMatchTarget = altClean ? `${altClean}${reqYear ? ' ' + reqYear : ''}${isGujaratiReq ? ' gujarati' : ''}` : '';
+    const isMatch = (candName) => isStrictTitleMatch(matchTarget, candName) || (altMatchTarget && isStrictTitleMatch(altMatchTarget, candName));
     const streams = [];
 
-    const [nineKRes, castleRes, mdriveRes] = await Promise.all([
+    const [nineKRes, castleRes, mdriveRes, hdhubRes] = await Promise.all([
         (async () => {
             try {
-                const matches = await getNative9kMoviesCatalog('search', clean);
-                const exact = (matches || []).find(m => isStrictTitleMatch(rawSlug, m.name));
+                let matches = await getNative9kMoviesCatalog('search', clean);
+                let exact = (matches || []).find(m => isMatch(m.name));
+                if (!exact && altClean && altClean !== clean) {
+                    matches = await getNative9kMoviesCatalog('search', altClean);
+                    exact = (matches || []).find(m => isMatch(m.name));
+                }
                 if (exact) {
                     const res9k = await getNative9kMoviesStreams(exact.id);
                     return res9k?.streams || [];
@@ -4166,12 +4238,25 @@ async function resolveByTitleMultiEngine(rawSlug, preferSeries = false) {
                 if ((!matches || !matches.length) && shortQ !== clean) {
                     matches = await getNativeCastleCatalog(shortQ, null);
                 }
-                const exact = (matches || []).find(m => isStrictTitleMatch(rawSlug, m.name));
+                if ((!matches || !matches.length) && altClean && altClean !== clean) {
+                    matches = await getNativeCastleCatalog(altClean, null);
+                }
+                const exact = (matches || []).find(m => isMatch(m.name));
                 if (exact) {
                     const cParsed = parseCastleId(exact.id);
                     if (cParsed) {
                         const cStreams = await getNativeCastleStreams(cParsed.movieId, null);
-                        return cStreams?.streams || [];
+                        const rawCStreams = cStreams?.streams || [];
+                        // Strict language guard: never return Tamil/Telugu/Malayalam/etc. Castle streams for a Gujarati movie!
+                        if (isGujaratiReq) {
+                            return rawCStreams.filter(s => {
+                                const info = `${s.name || ''} ${s.title || ''} ${s.url || ''}`.toLowerCase();
+                                if (/\b(gujarati|gujrati|guj)\b/.test(info)) return true;
+                                if (CONFLICTING_LANG_REGEX.test(info)) return false;
+                                return true;
+                            });
+                        }
+                        return rawCStreams;
                     }
                 }
             } catch (e) {}
@@ -4180,8 +4265,12 @@ async function resolveByTitleMultiEngine(rawSlug, preferSeries = false) {
         (async () => {
             if (preferSeries) return [];
             try {
-                const md = await getNativeMoviesDriveCatalog(shortQ);
-                const exact = (md || []).find(m => m.id.startsWith('native:mdrive:') && isStrictTitleMatch(rawSlug, m.name));
+                let md = await getNativeMoviesDriveCatalog(shortQ);
+                let exact = (md || []).find(m => m.id.startsWith('native:mdrive:') && isMatch(m.name));
+                if (!exact && altClean && altClean !== clean) {
+                    md = await getNativeMoviesDriveCatalog(altClean);
+                    exact = (md || []).find(m => m.id.startsWith('native:mdrive:') && isMatch(m.name));
+                }
                 if (exact) {
                     const mdSlug = exact.id.slice('native:mdrive:'.length);
                     const mdStreams = await getNativeMoviesDriveStreams(mdSlug);
@@ -4189,10 +4278,32 @@ async function resolveByTitleMultiEngine(rawSlug, preferSeries = false) {
                 }
             } catch (e) {}
             return [];
+        })(),
+        (async () => {
+            if (preferSeries) return [];
+            try {
+                let hd = await getNativeHDHub4uCatalog(shortQ);
+                let exact = (hd || []).find(m => m.id.startsWith('native:hdhub:') && isMatch(m.name));
+                if (!exact && altClean && altClean !== clean) {
+                    hd = await getNativeHDHub4uCatalog(altClean);
+                    exact = (hd || []).find(m => m.id.startsWith('native:hdhub:') && isMatch(m.name));
+                }
+                if (exact) {
+                    const hdSlug = exact.id.slice('native:hdhub:'.length);
+                    const hdStreams = await getNativeHDHub4uStreams(hdSlug, host);
+                    return hdStreams?.streams || [];
+                }
+            } catch (e) {}
+            return [];
         })()
     ]);
 
-    streams.push(...castleRes, ...nineKRes, ...mdriveRes);
+    // For Gujarati titles, prioritize verified 9kMovies, HDHub4u & MoviesDrive alongside verified Gujarati Castle streams
+    if (isGujaratiReq) {
+        streams.push(...nineKRes, ...hdhubRes, ...mdriveRes, ...castleRes);
+    } else {
+        streams.push(...castleRes, ...nineKRes, ...hdhubRes, ...mdriveRes);
+    }
     return { streams };
 }
 
@@ -6946,27 +7057,31 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        // 💎 Legacy CNC HDHub4u, VegaMovies & RogMovies IDs -> Native Direct Resolver (Zero CNCVerse)
-        if (rawId.startsWith('cnc:SERIdWI0') || rawId.startsWith('cnc:VmVnYU1vdmllcw') || rawId.startsWith('cnc:Um9nbW92aWVz')) {
+        // 💎 Legacy CNC IDs (HDHub4u, VegaMovies, RogMovies, MoviesDrive, BollyFlix, etc.) -> 100% Native Resolver (Zero CNCVerse)
+        if (rawId.startsWith('cnc:') && !rawId.includes('Q2FzdGxlVFY') && !rawId.includes('CastleTV')) {
             try {
                 const decodedUrl = Buffer.from(rawId.split(':')[1] || '', 'base64').toString('utf8');
                 const urlPart = decodedUrl.includes('::') ? decodedUrl.split('::')[1] : decodedUrl;
                 const slug = urlPart.replace(/^https?:\/\/[^\/]+/, '').replace(/^\/+/, '').replace(/\/+$/, '');
-                if (slug) {
+                const knownGuj = (typeof NATIVE_GUJARATI_CATALOG !== 'undefined' && Array.isArray(NATIVE_GUJARATI_CATALOG))
+                    ? NATIVE_GUJARATI_CATALOG.find(item => item.id === rawId)
+                    : null;
+                const lookupTitle = knownGuj?.name || slug;
+                if (slug || lookupTitle) {
                     let result = { streams: [] };
-                    if (rawId.startsWith('cnc:SERIdWI0')) {
+                    if (rawId.startsWith('cnc:SERIdWI0') && slug) {
                         result = await getNativeHDHub4uStreams(slug, host);
-                    } else if (rawId.startsWith('cnc:VmVnYU1vdmllcw')) {
+                    } else if (rawId.startsWith('cnc:VmVnYU1vdmllcw') && slug) {
                         result = await getNativeVegaMoviesStreams(slug);
+                    } else if (decodedUrl.toLowerCase().includes('moviesdrive') && slug) {
+                        result = await getNativeMoviesDriveStreams(slug);
                     }
-                    if (!result?.streams?.length) {
-                        result = await resolveByTitleMultiEngine(slug, false);
+                    if (!result?.streams?.length && lookupTitle) {
+                        result = await resolveByTitleMultiEngine(lookupTitle, false);
                     }
-                    if (result && Array.isArray(result.streams) && result.streams.length > 0) {
-                        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-                        res.end(JSON.stringify(result));
-                        return;
-                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify(result || { streams: [] }));
+                    return;
                 }
             } catch (e) {}
         }
@@ -7173,9 +7288,12 @@ const server = http.createServer(async (req, res) => {
 
         if (rawId.startsWith('native:mdrive:')) {
             const slug = rawId.replace('native:mdrive:', '');
-            const result = await getNativeMoviesDriveStreams(slug);
+            let result = await getNativeMoviesDriveStreams(slug);
+            if (!result?.streams?.length) {
+                result = await resolveByTitleMultiEngine(slug, false);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify(result));
+            res.end(JSON.stringify(result || { streams: [] }));
             return;
         }
 
@@ -7233,9 +7351,12 @@ const server = http.createServer(async (req, res) => {
 
         if (rawId.startsWith('native:vega:')) {
             const slug = rawId.replace('native:vega:', '');
-            const result = await getNativeVegaMoviesStreams(slug);
+            let result = await getNativeVegaMoviesStreams(slug);
+            if (!result?.streams?.length) {
+                result = await resolveByTitleMultiEngine(slug, false);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify(result));
+            res.end(JSON.stringify(result || { streams: [] }));
             return;
         }
 
