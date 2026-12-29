@@ -3408,6 +3408,119 @@ async function getNativeVegaMoviesStreams(slug) {
     }
 }
 
+// ========================================================
+// 🚀 Native In-House Scraper: RogMovies Bollywood & Gujarati Provider
+// ========================================================
+async function getNativeRogMoviesStreams(slug, host = '') {
+    try {
+        const streams = [];
+        const [rogDirect, multiRes] = await Promise.all([
+            (async () => {
+                const found = [];
+                const seenUrl = new Set();
+                try {
+                    const domains = await getLiveDomains();
+                    const baseDomain = (domains.rogmovies || 'https://rogmovies.hair').replace(/\/+$/, '');
+                    const moviePageUrl = `${baseDomain}/${slug}/`;
+                    const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': `${baseDomain}/` }, 7000);
+                    if (!pageHtml) return [];
+
+                    const nexLinks = [];
+                    for (const m of pageHtml.matchAll(/href=["'](https?:\/\/[^"']*nexdrive[^"']*)["']/gi)) {
+                        const nu = m[1].replace(/&amp;/g, '&').trim();
+                        if (nu && !nexLinks.includes(nu)) nexLinks.push(nu);
+                    }
+
+                    // Also extract any direct hubcloud links right on the post page
+                    const directHubs = [...pageHtml.matchAll(/href=["'](https?:\/\/hubcloud\.[^"']+)["']/gi)]
+                        .map(m => m[1].replace(/&amp;/g, '&').trim());
+
+                    await Promise.all([
+                        ...nexLinks.slice(0, 4).map(async (nexUrl) => {
+                            try {
+                                const nexHtml = await fetchHtml(nexUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': moviePageUrl }, 6000);
+                                if (!nexHtml) return;
+                                const titleM = nexHtml.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+                                const qLabel = inferQualityLabel(titleM ? titleM[1] : nexUrl);
+
+                                // 1. HubCloud-Direct (/box/ or /drive/) -> Cloudflare R2 / PixelDrain
+                                const hubMatches = [...nexHtml.matchAll(/href=["'](https?:\/\/hubcloud\.[^"']+)["']/gi)]
+                                    .map(m => m[1].replace(/&amp;/g, '&').trim());
+                                const uniqueHubs = [...new Set(hubMatches)].slice(0, 2);
+                                const hubResults = await Promise.all(
+                                    uniqueHubs.map(hu => extractHubCloudDirect(hu, qLabel, 'RogMovies').catch(() => []))
+                                );
+                                for (const list of hubResults) {
+                                    for (const s of list) {
+                                        if (s && s.url && !seenUrl.has(s.url)) {
+                                            seenUrl.add(s.url);
+                                            found.push(s);
+                                        }
+                                    }
+                                }
+
+                                // 2. FastDL G-Direct -> Google CDN direct video URL (instant on Android ExoPlayer!)
+                                const fastMatches = [...nexHtml.matchAll(/href=["'](https?:\/\/[^"']*fastdl[^"']*)["']/gi)]
+                                    .map(m => m[1].replace(/&amp;/g, '&').trim());
+                                for (const fastUrl of [...new Set(fastMatches)].slice(0, 2)) {
+                                    try {
+                                        const fastHtml = await fetchHtml(fastUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': nexUrl }, 5500);
+                                        const gMatch = fastHtml.match(/link=(https:\/\/video-downloads\.googleusercontent\.com\/[^"'\s&<>]+)/i) ||
+                                                       fastHtml.match(/href=["'](https:\/\/video-downloads\.googleusercontent\.com\/[^"']+)["']/i);
+                                        if (gMatch && gMatch[1] && !seenUrl.has(gMatch[1])) {
+                                            seenUrl.add(gMatch[1]);
+                                            found.push({
+                                                name: `🚀 [RogMovies G-Direct] ${qLabel}`,
+                                                title: `RogMovies • ${qLabel} Google Direct HD Stream`,
+                                                url: gMatch[1],
+                                                isWebPlayable: false,
+                                                behaviorHints: { notWebReady: true }
+                                            });
+                                        }
+                                    } catch (e) {}
+                                }
+                            } catch (e) {}
+                        }),
+                        ...[...new Set(directHubs)].slice(0, 2).map(async (hu) => {
+                            const list = await extractHubCloudDirect(hu, '', 'RogMovies').catch(() => []);
+                            for (const s of list) {
+                                if (s && s.url && !seenUrl.has(s.url)) {
+                                    seenUrl.add(s.url);
+                                    found.push(s);
+                                }
+                            }
+                        })
+                    ]);
+                } catch (e) {}
+                return found;
+            })(),
+            resolveByTitleMultiEngine(slug, false, host).catch(() => ({ streams: [] }))
+        ]);
+
+        const seenAll = new Set();
+        for (const s of [...(multiRes?.streams || []), ...rogDirect]) {
+            if (s && s.url && !seenAll.has(s.url)) {
+                seenAll.add(s.url);
+                streams.push(s);
+            }
+        }
+
+        // Rank: Web-playable HLS/MP4 first, then HubCloud R2 / UploadFlix, then Google Direct 1080p -> 720p -> 480p
+        const rankStream = (s) => {
+            const txt = `${s.name || ''} ${s.title || ''}`.toLowerCase();
+            return (s.isWebPlayable ? 25 : 0) +
+                   (txt.includes('castle') || txt.includes('hls') ? 15 : 0) +
+                   (txt.includes('uploadflix') || txt.includes('hubcloud') ? 8 : 0) +
+                   (txt.includes('2160') || txt.includes('4k') ? 6 : txt.includes('1080') ? 5 : txt.includes('720') ? 3 : 1);
+        };
+        streams.sort((a, b) => rankStream(b) - rankStream(a));
+        return { streams };
+    } catch (err) {
+        console.error(`Error resolving RogMovies stream for ${slug}:`, err.message);
+        return { streams: [] };
+    }
+}
+
 
 // ========================================================
 // 💎 Native In-House Scraper: MoviesDrive High-Speed Cloud & Gujarati Provider
@@ -7119,17 +7232,27 @@ const server = http.createServer(async (req, res) => {
                         result = await getNativeHDHub4uStreams(slug, host);
                     } else if (rawId.startsWith('cnc:VmVnYU1vdmllcw') && slug) {
                         result = await getNativeVegaMoviesStreams(slug);
+                    } else if ((rawId.startsWith('cnc:Um9nbW92aWVz') || decodedUrl.toLowerCase().includes('rogmovies')) && slug) {
+                        result = await getNativeRogMoviesStreams(slug, host);
                     } else if (decodedUrl.toLowerCase().includes('moviesdrive') && slug) {
                         result = await getNativeMoviesDriveStreams(slug);
                     }
                     if (!result?.streams?.length && lookupTitle) {
-                        result = await resolveByTitleMultiEngine(lookupTitle, false);
+                        result = await resolveByTitleMultiEngine(lookupTitle, false, host);
                     }
                     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
                     res.end(JSON.stringify(result || { streams: [] }));
                     return;
                 }
             } catch (e) {}
+        }
+
+        if (rawId.startsWith('native:rog:')) {
+            const slug = rawId.replace('native:rog:', '');
+            const result = await getNativeRogMoviesStreams(slug, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result || { streams: [] }));
+            return;
         }
 
         // ⚡ Native Reverse-Engineered Stream Resolver Check

@@ -8864,12 +8864,22 @@
         let gujaratiFilterState = { source: 'ALL', category: 'ALL', query: '' };
 
         function sortGujaratiLatest(list) {
+            const sourcePriority = (item) => {
+                const id = (item?.id || '').toLowerCase();
+                const desc = (item?.description || '').toLowerCase();
+                if (id.startsWith('native:castle:') || id.includes('castletv') || id.includes('q2fzdgxldfy') || desc.includes('bollyflix discovery')) return 5;
+                if (id.startsWith('native:9k:')) return 4;
+                if (id.startsWith('native:mdrive:')) return 3;
+                if (id.startsWith('cnc:um9nbw92awvz')) return 2;
+                return 1;
+            };
             return (list || []).sort((a, b) => {
                 const matchA = (a.name || '').match(/\b(19\d\d|20\d\d)\b/);
                 const matchB = (b.name || '').match(/\b(19\d\d|20\d\d)\b/);
                 const yA = matchA ? parseInt(matchA[1], 10) : 2026;
                 const yB = matchB ? parseInt(matchB[1], 10) : 2026;
-                return yB - yA;
+                if (yB !== yA) return yB - yA;
+                return sourcePriority(b) - sourcePriority(a);
             });
         }
 
