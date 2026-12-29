@@ -3006,7 +3006,7 @@ async function getNativeWebSeriesCatalog() {
 
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.HDHUB4u || 'https://new12.hdhub4u.cl';
+        const baseDomain = domains.HDHUB4u || 'https://new19.hdhub4u.cl';
 
         // Concurrently scrape pages 1, 2, 3 from /category/web-series/
         const pagePromises = [1, 2, 3].map(page => {
@@ -3105,7 +3105,7 @@ async function getNativeHDHub4uCatalog(query = '') {
 
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.HDHUB4u || 'https://new11.hdhub4u.cl';
+        const baseDomain = domains.HDHUB4u || 'https://new19.hdhub4u.cl';
         const targetUrl = q ? `${baseDomain}/?s=${encodeURIComponent(q)}` : baseDomain;
         const html = await fetchHtml(targetUrl, { 'Referer': baseDomain }, 7000);
         
@@ -3163,7 +3163,7 @@ async function getNativeHDHub4uCatalog(query = '') {
 async function getNativeHDHub4uStreams(slug, host = '') {
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.HDHUB4u || 'https://new11.hdhub4u.cl';
+        const baseDomain = domains.HDHUB4u || 'https://new19.hdhub4u.cl';
         const moviePageUrl = `${baseDomain}/${slug}/`;
         const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
 
@@ -3283,7 +3283,7 @@ async function getNativeVegaMoviesCatalog() {
 
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.vegamovies || 'https://vegamovies.lease';
+        const baseDomain = domains.vegamovies || 'https://vegamoviez.im';
         const html = await fetchHtml(baseDomain);
 
         const regex = /<a[^>]+href="([^"]+)"[^>]*>[\s\S]*?<img[^>]+src="([^"]+)"[^>]*alt="([^"]*)"/gi;
@@ -3332,31 +3332,49 @@ async function getNativeVegaMoviesStreams(slug) {
     try {
         const streams = [];
 
-        // 1. Run Castle Direct HLS + MoviesDrive R2 resolution in parallel with VegaMovies Google Direct mirrors
-        // (Dead playdrive.vip embeds are intentionally excluded!)
+        // 1. Run strict multi-engine resolution in parallel with VegaMovies nexdrive -> HubCloud-Direct & Google Fast mirrors
         const [multiRes, vegaDirect] = await Promise.all([
             resolveByTitleMultiEngine(slug, false).catch(() => ({ streams: [] })),
             (async () => {
                 const found = [];
+                const seenUrl = new Set();
                 try {
                     const domains = await getLiveDomains();
-                    const baseDomain = domains.vegamovies || 'https://vegamovies.lease';
+                    const baseDomain = (domains.vegamovies || 'https://vegamoviez.im').replace(/\/+$/, '');
                     const moviePageUrl = `${baseDomain}/${slug}/`;
-                    const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, 6000);
-                    const nexRegex = /href="([^"]*nexdrive[^"]*)"/gi;
+                    const pageHtml = await fetchHtml(moviePageUrl, { 'User-Agent': REDOWAN_BROWSER_UA }, 6500);
+                    const nexRegex = /href=["']([^"']*nexdrive[^"']*)["']/gi;
                     let nMatch;
                     const nexLinks = [];
                     while ((nMatch = nexRegex.exec(pageHtml)) !== null) {
-                        if (!nexLinks.includes(nMatch[1])) nexLinks.push(nMatch[1]);
+                        const nu = nMatch[1].replace(/&amp;/g, '&').trim();
+                        if (nu && !nexLinks.includes(nu)) nexLinks.push(nu);
                     }
-                    for (const nexUrl of nexLinks.slice(0, 3)) {
+                    await Promise.all(nexLinks.slice(0, 3).map(async (nexUrl) => {
                         try {
-                            const nexHtml = await fetchHtml(nexUrl, { 'Referer': moviePageUrl }, 4500);
-                            const fastMatch = /href="([^"]*fastdl[^"]*)"/i.exec(nexHtml);
+                            const nexHtml = await fetchHtml(nexUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': moviePageUrl }, 5500);
+                            // Extract HubCloud-Direct (/box/ or /drive/) links via shared HubCloud extractor
+                            const hubMatches = [...nexHtml.matchAll(/href=["'](https?:\/\/hubcloud\.[^"']+)["']/gi)]
+                                .map(m => m[1].replace(/&amp;/g, '&').trim());
+                            const uniqueHubs = [...new Set(hubMatches)].slice(0, 2);
+                            const hubStreamsList = await Promise.all(
+                                uniqueHubs.map(hu => extractHubCloudDirect(hu, '', 'VegaMovies').catch(() => []))
+                            );
+                            for (const list of hubStreamsList) {
+                                for (const s of list) {
+                                    if (s && s.url && !seenUrl.has(s.url)) {
+                                        seenUrl.add(s.url);
+                                        found.push(s);
+                                    }
+                                }
+                            }
+                            // Also keep fastdl Google Direct fallback
+                            const fastMatch = /href=["']([^"']*fastdl[^"']*)["']/i.exec(nexHtml);
                             if (fastMatch) {
-                                const fastHtml = await fetchHtml(fastMatch[1], { 'Referer': nexUrl }, 4500);
+                                const fastHtml = await fetchHtml(fastMatch[1].replace(/&amp;/g, '&'), { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': nexUrl }, 4500);
                                 const linkMatch = /link=(https:\/\/video-downloads\.googleusercontent\.com\/[^"&]+)/i.exec(fastHtml);
-                                if (linkMatch) {
+                                if (linkMatch && !seenUrl.has(linkMatch[1])) {
+                                    seenUrl.add(linkMatch[1]);
                                     found.push({
                                         name: `🚀 [4K / VLC] VegaMovies Google Fast ${found.length + 1}`,
                                         title: `Google Direct High-Speed Server ${found.length + 1}`,
@@ -3366,14 +3384,22 @@ async function getNativeVegaMoviesStreams(slug) {
                                 }
                             }
                         } catch(e) {}
-                    }
+                    }));
                 } catch(e) {}
                 return found;
             })()
         ]);
 
-        if (Array.isArray(multiRes?.streams)) streams.push(...multiRes.streams);
         if (Array.isArray(vegaDirect)) streams.push(...vegaDirect);
+        if (Array.isArray(multiRes?.streams)) {
+            const seen = new Set(streams.map(s => s.url));
+            for (const s of multiRes.streams) {
+                if (s && s.url && !seen.has(s.url)) {
+                    seen.add(s.url);
+                    streams.push(s);
+                }
+            }
+        }
 
         return { streams };
     } catch(err) {
@@ -3398,7 +3424,7 @@ async function getNativeMoviesDriveCatalog(searchQuery = '') {
 
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.moviesdrive || 'https://new3.moviesdrive.cyou';
+        const baseDomain = domains.moviesdrive || 'https://new8.moviesdrive.cyou';
         const page1Url = `${baseDomain}/search.php?q=${encodeURIComponent(q)}&page=1`;
         const page1Data = await fetchJson(page1Url, { 'Referer': baseDomain });
         const totalFound = page1Data?.found || 0;
@@ -3466,7 +3492,7 @@ async function getNativeMoviesDriveCatalog(searchQuery = '') {
 async function getNativeMoviesDriveStreams(slug) {
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.moviesdrive || 'https://new3.moviesdrive.cyou';
+        const baseDomain = domains.moviesdrive || 'https://new8.moviesdrive.cyou';
         const pageUrl = `${baseDomain}/${slug}/`;
         const pageHtml = await fetchHtml(pageUrl, { 'Referer': baseDomain }, 6000);
         const mdriveLinks = pageHtml.match(/https?:\/\/mdrive\.lol\/archive\/\d+\/?/g) || [];
@@ -3541,20 +3567,11 @@ async function getNativeMoviesDriveStreams(slug) {
             aliveStreams = streams.filter((_, idx) => checks[idx]);
         }
 
-        // If MoviesDrive links are all dead (e.g. 404 PixelDrain), try Castle HLS by title
+        // If MoviesDrive links are all dead (e.g. 404 PixelDrain), use strict multi-engine fallback (with Gujarati language guard!)
         if (aliveStreams.length === 0) {
-            const cleanTitle = (slug || '').replace(/-(?:19|20)\d{2}[\s\S]*$/i, '').replace(/-/g, ' ').trim();
-            if (cleanTitle) {
-                try {
-                    const castleMatches = await getNativeCastleCatalog(cleanTitle, null);
-                    if (castleMatches && castleMatches[0]) {
-                        const cParsed = parseCastleId(castleMatches[0].id);
-                        if (cParsed) {
-                            const cRes = await getNativeCastleStreams(cParsed.movieId, null);
-                            if (cRes?.streams?.length) aliveStreams.push(...cRes.streams);
-                        }
-                    }
-                } catch (e) {}
+            const fallbackRes = await resolveByTitleMultiEngine(slug, false);
+            if (Array.isArray(fallbackRes?.streams) && fallbackRes.streams.length > 0) {
+                aliveStreams.push(...fallbackRes.streams);
             }
         }
         return { streams: aliveStreams };
@@ -3567,48 +3584,72 @@ async function getNativeMoviesDriveStreams(slug) {
 // ========================================================
 // 👑 Native In-House Scraper: UHDMovies 4K UHD & 2160p HEVC Provider
 // ========================================================
+let cachedUhdCatalog = null;
+let lastUhdCatalogFetch = 0;
+
 async function getNativeUHDMoviesCatalog(query = '') {
-    const q = (query || '2026').trim();
+    const q = String(query || '').trim();
+    const now = Date.now();
+    if (!q && cachedUhdCatalog && (now - lastUhdCatalogFetch < 900000)) {
+        return cachedUhdCatalog;
+    }
     try {
         const domains = await getLiveDomains();
-        const baseDomain = domains.UHDMovies || 'https://uhdmovies.beauty';
-        const searchUrl = `${baseDomain}/?s=${encodeURIComponent(q)}`;
-        const html = await fetchHtml(searchUrl, { 'Referer': baseDomain }, 6000);
+        const baseDomain = (domains.UHDMovies || 'https://uhdmovies.forum').replace(/\/+$/, '');
+        const urls = q
+            ? [`${baseDomain}/?s=${encodeURIComponent(q)}`]
+            : [`${baseDomain}/`, `${baseDomain}/page/2/`, `${baseDomain}/page/3/`];
+        const htmlPages = await Promise.all(
+            urls.map(u => fetchHtml(u, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': `${baseDomain}/` }, 6500).catch(() => ''))
+        );
 
-        const regex = /<a\s+href="([^"]*download-[^"]*)"[^>]*title="([^"]*)"[^>]*>[\s\S]*?<img[^>]+src="([^"]*)"/gi;
-        let match;
         const metas = [];
         const seenSlugs = new Set();
 
-        while ((match = regex.exec(html)) !== null) {
-            const href = match[1];
-            const rawTitle = match[2];
-            const poster = match[3];
-
-            if (href && rawTitle && href.includes('/download-')) {
+        for (const html of htmlPages) {
+            if (!html) continue;
+            const articles = [...html.matchAll(/<article[^>]*>([\s\S]*?)<\/article>/gi)];
+            for (const m of articles) {
+                const block = m[1];
+                const a = block.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*title=["']([^"']+)["']/i) ||
+                          block.match(/<h[1-3][^>]*>[\s\S]*?<a[^>]+href=["'](https?:\/\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/i);
+                if (!a) continue;
+                const href = a[1].trim();
+                const rawTitle = a[2].replace(/<[^>]+>/g, '').trim();
+                if (!href || !rawTitle || /\/(category|tag|author|page)\//i.test(href)) continue;
                 const slug = href.replace(/^https?:\/\/[^\/]+/, '').replace(/^\//, '').replace(/\/$/, '');
-                if (slug && !seenSlugs.has(slug)) {
-                    seenSlugs.add(slug);
-                    const cleanTitle = rawTitle.replace(/^Download\s+/i, '').replace(/&#038;/g, '&').trim();
-                    const isSeries = slug.includes('season') || cleanTitle.toLowerCase().includes('season') || cleanTitle.toLowerCase().includes('series');
-                    const fullPoster = poster.startsWith('http') ? poster : `${baseDomain}${poster}`;
+                if (!slug || seenSlugs.has(slug)) continue;
+                seenSlugs.add(slug);
 
-                    metas.push({
-                        id: `native:uhd:${slug}`,
-                        name: cleanTitle,
-                        type: isSeries ? 'series' : 'movie',
-                        poster: fullPoster,
-                        background: fullPoster,
-                        description: `${cleanTitle} • Premium 4K UHD, 2160p HEVC, 10Bit HDR & Dual Audio from UHDMovies.`,
-                        genres: isSeries ? ['Web Series', '4K UHD'] : ['Movie', '4K UHD', 'Dual Audio']
-                    });
-                }
+                const imgM = block.match(/<img[^>]+(?:data-src|data-lazy-src|src)=["'](https?:\/\/[^"']+)["']/i);
+                const poster = (imgM && !imgM[1].startsWith('data:')) ? imgM[1] : BRAND_LOGO;
+                const cleanTitle = rawTitle
+                    .replace(/^Download\s+/i, '')
+                    .replace(/&#038;|&amp;/g, '&')
+                    .replace(/&#8211;|&#8212;|&ndash;|&mdash;/g, '-')
+                    .replace(/&#8217;|&#039;/g, "'")
+                    .trim();
+                const isSeries = /\b(season\s*\d+|s0?\d+e?\d*|series)\b/i.test(cleanTitle) || slug.includes('season');
+
+                metas.push({
+                    id: `native:uhd:${slug}`,
+                    name: cleanTitle,
+                    type: isSeries ? 'series' : 'movie',
+                    poster,
+                    background: poster,
+                    description: `${cleanTitle} • Premium 4K UHD, 2160p HEVC, 10Bit HDR & Dual Audio from UHDMovies.`,
+                    genres: isSeries ? ['Web Series', '4K UHD'] : ['Movie', '4K UHD', 'Dual Audio']
+                });
             }
         }
-        return metas;
+        if (!q && metas.length > 0) {
+            cachedUhdCatalog = metas;
+            lastUhdCatalogFetch = now;
+        }
+        return metas.length > 0 ? metas : (!q ? (cachedUhdCatalog || []) : []);
     } catch (err) {
         console.error('Error fetching UHDMovies catalog:', err.message);
-        return [];
+        return !q ? (cachedUhdCatalog || []) : [];
     }
 }
 
@@ -3844,6 +3885,7 @@ async function extractHubCloudDirect(hubUrl, qualityHint = '', sourceLabel = '9k
         const hcHtml = await fetchHtml(hubUrl, { 'User-Agent': REDOWAN_BROWSER_UA }, 6000);
         const gm = hcHtml.match(/href=["'](https?:\/\/gamerxyt\.com\/hubcloud\.php[^"']+)["']/i) ||
                    hcHtml.match(/href=["'](https?:\/\/[^"']*hubcloud\.php[^"']+)["']/i) ||
+                   hcHtml.match(/href=["'](https?:\/\/[^"']*\/box\/[^"']+\?t=[^"']+)["']/i) ||
                    hcHtml.match(/var\s+url\s*=\s*['"](https?:\/\/[^'"]+)['"]/i);
         const targetUrl = gm ? gm[1].replace(/&amp;/g, '&') : hubUrl;
         const gHtml = targetUrl === hubUrl ? hcHtml : await fetchHtml(targetUrl, { 'User-Agent': REDOWAN_BROWSER_UA, 'Referer': hubUrl }, 6000);
@@ -3998,16 +4040,17 @@ async function getNative9kMoviesCatalog(category = 'gujarati', searchQuery = '')
     const now = Date.now();
     if (category === 'gujarati') {
         if (cached9kGujarati && (now - last9kGujaratiFetch < 900000)) return cached9kGujarati;
-        const [p1, p2, p3] = await Promise.all([
+        const gujPages = await Promise.all([
             fetch9kMoviesHtml('/category/gujarati-movies/'),
             fetch9kMoviesHtml('/category/gujarati-movies/page/2/'),
-            fetch9kMoviesHtml('/category/gujarati-movies/page/3/')
+            fetch9kMoviesHtml('/category/gujarati-movies/page/3/'),
+            fetch9kMoviesHtml('/category/gujarati-movies/page/4/'),
+            fetch9kMoviesHtml('/category/gujarati-movies/page/5/'),
+            fetch9kMoviesHtml('/category/gujarati-movies/page/6/'),
+            fetch9kMoviesHtml('/category/gujarati-movies/page/7/'),
+            fetch9kMoviesHtml('/category/gujarati-movies/page/8/')
         ]);
-        const combined = [
-            ...parseWordPressArticleCards(p1, 'native:9k:', '9kMovies Gujarati', 'GUJARATI'),
-            ...parseWordPressArticleCards(p2, 'native:9k:', '9kMovies Gujarati', 'GUJARATI'),
-            ...parseWordPressArticleCards(p3, 'native:9k:', '9kMovies Gujarati', 'GUJARATI')
-        ];
+        const combined = gujPages.flatMap(html => parseWordPressArticleCards(html, 'native:9k:', '9kMovies Gujarati', 'GUJARATI'));
         const dedup = [];
         const seen = new Set();
         for (const item of combined) {
@@ -4021,16 +4064,19 @@ async function getNative9kMoviesCatalog(category = 'gujarati', searchQuery = '')
     }
 
     if (cached9kMovies && (now - last9kMoviesFetch < 900000)) return cached9kMovies;
-    const [pLatest, pBolly, pDual] = await Promise.all([
-        fetch9kMoviesHtml('/'),
-        fetch9kMoviesHtml('/category/bollywood-movies/'),
-        fetch9kMoviesHtml('/category/dual-audio/')
-    ]);
-    const combined = [
-        ...parseWordPressArticleCards(pLatest, 'native:9k:', '9kMovies', '9KMOVIES'),
-        ...parseWordPressArticleCards(pBolly, 'native:9k:', '9kMovies', 'BOLLYWOOD'),
-        ...parseWordPressArticleCards(pDual, 'native:9k:', '9kMovies', 'DUAL AUDIO')
+    const catDefs = [
+        ['/', '9KMOVIES'],
+        ['/page/2/', '9KMOVIES'],
+        ['/category/bollywood-movies/', 'BOLLYWOOD'],
+        ['/category/dual-audio/', 'DUAL AUDIO'],
+        ['/category/hindi-dubbed-movies/', 'HINDI DUBBED'],
+        ['/category/south-indian-movies/', 'SOUTH'],
+        ['/category/hollywood-movies/', 'HOLLYWOOD'],
+        ['/category/punjabi-movies/', 'PUNJABI'],
+        ['/category/marathi-movies/', 'MARATHI']
     ];
+    const catHtmls = await Promise.all(catDefs.map(([p]) => fetch9kMoviesHtml(p)));
+    const combined = catHtmls.flatMap((html, i) => parseWordPressArticleCards(html, 'native:9k:', '9kMovies', catDefs[i][1]));
     const dedup = [];
     const seen = new Set();
     for (const item of combined) {
