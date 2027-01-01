@@ -2784,6 +2784,8 @@ const NETMIRROR_HEADERS = {
 
 let cachedNetMirrorToken = null;
 let lastNetMirrorTokenFetch = 0;
+let netMirrorBlockedUntil = 0;
+let netMirrorLastError = null;
 const netMirrorCatalogCache = new Map();
 const netMirrorMetaCache = new Map();
 
@@ -2812,14 +2814,35 @@ async function getNetMirrorUserToken(forceRefresh = false) {
     if (!forceRefresh && cachedNetMirrorToken && (now - lastNetMirrorTokenFetch < 2700000)) {
         return cachedNetMirrorToken;
     }
-    const res = await netMirrorHttpGet('otp.php', { otp: '111111' }, 9000);
-    const parsed = JSON.parse((res.body || '').trim());
-    if (!parsed || !parsed.usertoken) {
-        throw new Error('NetMirror otp.php returned no usertoken');
+    if (!forceRefresh && now < netMirrorBlockedUntil) {
+        throw new Error(netMirrorLastError || 'NetMirror NewTV blocked on host IP');
     }
-    cachedNetMirrorToken = String(parsed.usertoken).trim();
-    lastNetMirrorTokenFetch = now;
-    return cachedNetMirrorToken;
+    try {
+        const res = await netMirrorHttpGet('otp.php', { otp: '111111' }, 6500);
+        const bodyTrim = (res.body || '').trim();
+        if (!bodyTrim.startsWith('{')) {
+            netMirrorBlockedUntil = now + 1800000;
+            netMirrorLastError = `NetMirror host response: ${bodyTrim.slice(0, 60) || 'empty'}`;
+            throw new Error(netMirrorLastError);
+        }
+        const parsed = JSON.parse(bodyTrim);
+        if (!parsed || !parsed.usertoken) {
+            netMirrorBlockedUntil = now + 900000;
+            netMirrorLastError = 'NetMirror otp.php returned no usertoken';
+            throw new Error(netMirrorLastError);
+        }
+        cachedNetMirrorToken = String(parsed.usertoken).trim();
+        lastNetMirrorTokenFetch = now;
+        netMirrorBlockedUntil = 0;
+        netMirrorLastError = null;
+        return cachedNetMirrorToken;
+    } catch (err) {
+        if (!netMirrorBlockedUntil || now >= netMirrorBlockedUntil) {
+            netMirrorBlockedUntil = now + 600000;
+            netMirrorLastError = err.message;
+        }
+        throw err;
+    }
 }
 
 function buildNetMirrorPoster(template, id, ott) {
@@ -2872,7 +2895,8 @@ async function getNativeNetMirrorCatalog(ott = 'nf', searchQuery = '') {
                     isWebPlayable: true
                 });
             }
-            return results;
+            if (results.length > 0) return results;
+            return await getTmdbOttCatalog(safeOtt, q);
         }
 
         const now = Date.now();
@@ -2918,11 +2942,14 @@ async function getNativeNetMirrorCatalog(ott = 'nf', searchQuery = '') {
 
         if (items.length > 0) {
             netMirrorCatalogCache.set(safeOtt, { ts: now, items });
+            return items;
         }
-        return items;
+        return await getTmdbOttCatalog(safeOtt, q);
     } catch (err) {
         console.error(`Native NetMirror catalog error (${safeOtt}):`, err.message);
-        return (netMirrorCatalogCache.get(safeOtt) || {}).items || [];
+        const cachedItems = (netMirrorCatalogCache.get(safeOtt) || {}).items || [];
+        if (cachedItems.length > 0 && !q) return cachedItems;
+        return await getTmdbOttCatalog(safeOtt, q);
     }
 }
 
@@ -3133,6 +3160,341 @@ async function getNativeNetMirrorStreams(ott, itemId, host = null) {
         return { streams };
     } catch (err) {
         console.error(`Native NetMirror stream error (${safeOtt}/${itemId}):`, err.message);
+        return { streams: [] };
+    }
+}
+
+// ============================================================================
+// 🌐 AUTOMATIC OTT FAILOVER (TMDB Watch Providers IN + Castle HLS / MovieBox MP4)
+// Activates automatically when NetMirror (tv.imgcdn.kim) blocks datacenter IPs (BS444)
+// ============================================================================
+const TMDB_API_KEY = process.env.TMDB_API_KEY || 'e9e9d8da18ae29fc430845952232787c';
+const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
+const TMDB_IMG_W780 = 'https://image.tmdb.org/t/p/w780';
+const ottFallbackCatalogCache = new Map();
+const ottFallbackMetaCache = new Map();
+
+const TMDB_OTT_CONFIG = {
+    nf: { label: 'Netflix', providers: '8', networks: '213' },
+    pv: { label: 'Prime Video', providers: '119', networks: '1024' },
+    hs: { label: 'Disney+ Hotstar', providers: '2336|122|337', networks: '3919|2739' }
+};
+
+function tmdbGetJson(endpointPath, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+        const sep = endpointPath.includes('?') ? '&' : '?';
+        const url = `https://api.themoviedb.org/3${endpointPath}${sep}api_key=${TMDB_API_KEY}`;
+        const req = https.get(url, { headers: { Accept: 'application/json', 'User-Agent': 'YogeshStreamer/1.0' }, timeout: timeoutMs }, (res) => {
+            let body = '';
+            res.on('data', (c) => (body += c));
+            res.on('end', () => {
+                try { resolve(JSON.parse(body)); } catch (e) { reject(e); }
+            });
+        });
+        req.on('error', reject);
+        req.on('timeout', () => { req.destroy(); reject(new Error('TMDB timeout')); });
+    });
+}
+
+function normalizeMatchTitle(str) {
+    return String(str || '')
+        .toLowerCase()
+        .replace(/\(\d{4}\)/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function pickBestMediaMatch(candidates, targetTitle, preferredType) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const normTarget = normalizeMatchTitle(targetTitle);
+    const targetWords = normTarget.split(' ').filter((w) => w.length > 1);
+    let best = null;
+    let bestScore = -1;
+
+    for (const item of candidates) {
+        if (!item || !item.id || !item.name) continue;
+        const normName = normalizeMatchTitle(item.name);
+        let score = 0;
+        if (normName === normTarget) score += 100;
+        else if (normName.startsWith(normTarget) || normTarget.startsWith(normName)) score += 70;
+        else if (normName.includes(normTarget) || normTarget.includes(normName)) score += 45;
+        else if (targetWords.length > 0) {
+            const nameSet = new Set(normName.split(' '));
+            const overlap = targetWords.filter((w) => nameSet.has(w)).length;
+            score += Math.round((overlap / targetWords.length) * 40);
+        }
+        if (preferredType && item.type === preferredType) score += 20;
+        if (score > bestScore) {
+            bestScore = score;
+            best = item;
+        }
+    }
+    return bestScore >= 25 ? best : candidates[0];
+}
+
+async function getTmdbOttCatalog(ott = 'nf', searchQuery = '') {
+    const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
+    const cfg = TMDB_OTT_CONFIG[safeOtt];
+    const q = (searchQuery || '').trim();
+
+    try {
+        if (q) {
+            const data = await tmdbGetJson(`/search/multi?query=${encodeURIComponent(q)}&include_adult=false&page=1`);
+            const list = Array.isArray(data?.results) ? data.results : [];
+            const out = [];
+            const seen = new Set();
+            for (const item of list) {
+                if (!item || !item.id || !item.poster_path) continue;
+                if (item.media_type !== 'movie' && item.media_type !== 'tv') continue;
+                const isSeries = item.media_type === 'tv';
+                const key = `${isSeries ? 'series' : 'movie'}:${item.id}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const title = String(item.title || item.name || '').trim();
+                if (!title) continue;
+                const yr = String(item.release_date || item.first_air_date || '').slice(0, 4);
+                out.push({
+                    id: `native:ott:${safeOtt}:${isSeries ? 'series' : 'movie'}:${item.id}`,
+                    name: title,
+                    type: isSeries ? 'series' : 'movie',
+                    poster: `${TMDB_IMG_W500}${item.poster_path}`,
+                    background: `${TMDB_IMG_W780}${item.backdrop_path || item.poster_path}`,
+                    year: yr || undefined,
+                    releaseInfo: yr || '',
+                    imdbRating: item.vote_average ? Number(item.vote_average).toFixed(1) : '8.1',
+                    description: item.overview || `${title} • ${cfg.label} Direct HLS`,
+                    cat: cfg.label.toUpperCase(),
+                    isWebPlayable: true
+                });
+            }
+            return out.slice(0, 20);
+        }
+
+        const now = Date.now();
+        const cached = ottFallbackCatalogCache.get(safeOtt);
+        if (cached && (now - cached.ts < 1800000)) {
+            return cached.items;
+        }
+
+        const endpoints = [
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=1` },
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=2` },
+            { media: 'series', path: `/discover/tv?with_networks=${encodeURIComponent(cfg.networks)}&sort_by=popularity.desc&page=1` },
+            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=1` },
+            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=2` }
+        ];
+
+        const responses = await Promise.all(
+            endpoints.map((ep) => tmdbGetJson(ep.path, 8000).then((d) => ({ media: ep.media, results: d?.results || [] })).catch(() => ({ media: ep.media, results: [] })))
+        );
+
+        const movies = [];
+        const series = [];
+        const seen = new Set();
+
+        for (const r of responses) {
+            for (const item of r.results) {
+                if (!item || !item.id || !item.poster_path) continue;
+                const title = String(item.title || item.name || '').trim();
+                if (!title) continue;
+                const key = `${r.media}:${item.id}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const yr = String(item.release_date || item.first_air_date || '').slice(0, 4);
+                const meta = {
+                    id: `native:ott:${safeOtt}:${r.media}:${item.id}`,
+                    name: title,
+                    type: r.media,
+                    poster: `${TMDB_IMG_W500}${item.poster_path}`,
+                    background: `${TMDB_IMG_W780}${item.backdrop_path || item.poster_path}`,
+                    year: yr || undefined,
+                    releaseInfo: yr || '',
+                    imdbRating: item.vote_average ? Number(item.vote_average).toFixed(1) : '8.2',
+                    description: item.overview || `${title} • ${cfg.label} Direct HLS`,
+                    cat: cfg.label.toUpperCase(),
+                    isWebPlayable: true
+                };
+                if (r.media === 'series') series.push(meta);
+                else movies.push(meta);
+            }
+        }
+
+        // Interleave movies & series so Home rails show a vibrant mix while Movies & Series tabs both get 40-60+ titles!
+        const items = [];
+        const maxLen = Math.max(movies.length, series.length);
+        for (let i = 0; i < maxLen; i++) {
+            if (movies[i]) items.push(movies[i]);
+            if (series[i]) items.push(series[i]);
+        }
+
+        if (items.length > 0) {
+            ottFallbackCatalogCache.set(safeOtt, { ts: now, items });
+        }
+        return items;
+    } catch (err) {
+        console.error(`TMDB OTT failover catalog error (${safeOtt}):`, err.message);
+        return (ottFallbackCatalogCache.get(safeOtt) || {}).items || [];
+    }
+}
+
+async function getNativeOttMeta(ott, mediaType, tmdbId) {
+    const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
+    const isSeries = mediaType === 'series' || mediaType === 'tv';
+    const typeKey = isSeries ? 'series' : 'movie';
+    const cacheKey = `${safeOtt}:${typeKey}:${tmdbId}`;
+    const cached = ottFallbackMetaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 1800000)) {
+        return cached.data;
+    }
+
+    try {
+        const cfg = TMDB_OTT_CONFIG[safeOtt];
+        const detail = await tmdbGetJson(`/${isSeries ? 'tv' : 'movie'}/${encodeURIComponent(tmdbId)}`, 8000);
+        const title = String(detail?.title || detail?.name || `${cfg.label} Title`).trim();
+        const poster = detail?.poster_path ? `${TMDB_IMG_W500}${detail.poster_path}` : '';
+        const background = detail?.backdrop_path ? `${TMDB_IMG_W780}${detail.backdrop_path}` : poster;
+        const yr = String(detail?.release_date || detail?.first_air_date || '').slice(0, 4);
+
+        const videos = [];
+        if (isSeries && Array.isArray(detail?.seasons)) {
+            const regularSeasons = detail.seasons.filter((s) => Number(s.season_number) > 0).slice(0, 10);
+            const seasonsToFetch = regularSeasons.length > 0 ? regularSeasons : detail.seasons.slice(0, 3);
+            const seasonResponses = await Promise.all(
+                seasonsToFetch.map((s) =>
+                    tmdbGetJson(`/tv/${encodeURIComponent(tmdbId)}/season/${s.season_number}`, 7000).catch(() => null)
+                )
+            );
+            for (const sData of seasonResponses) {
+                const eps = Array.isArray(sData?.episodes) ? sData.episodes : [];
+                for (const ep of eps) {
+                    const sNum = Number(ep.season_number) || 1;
+                    const eNum = Number(ep.episode_number) || 1;
+                    videos.push({
+                        id: `native:ottep:${safeOtt}:${tmdbId}:${sNum}:${eNum}`,
+                        title: ep.name || `Episode ${eNum}`,
+                        season: sNum,
+                        episode: eNum,
+                        overview: ep.overview || '',
+                        thumbnail: ep.still_path ? `${TMDB_IMG_W500}${ep.still_path}` : poster
+                    });
+                }
+            }
+        }
+
+        const metaObj = {
+            id: `native:ott:${safeOtt}:${typeKey}:${tmdbId}`,
+            type: typeKey,
+            name: title,
+            poster,
+            background,
+            releaseInfo: yr,
+            imdbRating: detail?.vote_average ? Number(detail.vote_average).toFixed(1) : '8.2',
+            description: detail?.overview || `${title} • ${cfg.label} Direct HLS`,
+            genres: Array.isArray(detail?.genres) ? detail.genres.map((g) => g.name).filter(Boolean) : [],
+            videos: videos.length > 0 ? videos : undefined
+        };
+
+        if (ottFallbackMetaCache.size > 300) {
+            const firstKey = ottFallbackMetaCache.keys().next().value;
+            if (firstKey) ottFallbackMetaCache.delete(firstKey);
+        }
+        ottFallbackMetaCache.set(cacheKey, { ts: Date.now(), data: metaObj });
+        return metaObj;
+    } catch (err) {
+        console.error(`TMDB OTT meta error (${safeOtt}/${typeKey}/${tmdbId}):`, err.message);
+        return null;
+    }
+}
+
+async function getNativeOttStreams(rawId, host = null) {
+    try {
+        let safeOtt = 'nf';
+        let isSeries = false;
+        let tmdbId = '';
+        let seasonNum = 1;
+        let episodeNum = 1;
+
+        if (rawId.startsWith('native:ottep:')) {
+            const parts = rawId.slice('native:ottep:'.length).split(':');
+            safeOtt = parts[0] || 'nf';
+            tmdbId = parts[1] || '';
+            seasonNum = parseInt(parts[2] || '1', 10) || 1;
+            episodeNum = parseInt(parts[3] || '1', 10) || 1;
+            isSeries = true;
+        } else if (rawId.startsWith('native:ott:')) {
+            const parts = rawId.slice('native:ott:'.length).split(':');
+            safeOtt = parts[0] || 'nf';
+            isSeries = parts[1] === 'series' || parts[1] === 'tv';
+            tmdbId = parts[2] || '';
+        }
+        if (!tmdbId) return { streams: [] };
+
+        const meta = await getNativeOttMeta(safeOtt, isSeries ? 'series' : 'movie', tmdbId);
+        const title = meta?.name || '';
+        if (!title) return { streams: [] };
+
+        const resolveFromCastle = async () => {
+            try {
+                let candidates = await getNativeCastleCatalog(title, isSeries ? 'series' : 'movie');
+                if (!candidates || candidates.length === 0) {
+                    candidates = await getNativeCastleCatalog(title, null);
+                }
+                const best = pickBestMediaMatch(candidates, title, isSeries ? 'series' : 'movie');
+                if (!best || !best.id) return [];
+                const parsed = parseCastleId(best.id);
+                if (!parsed) return [];
+                if (isSeries) {
+                    const cMeta = await getNativeCastleMeta(parsed.movieId, 'series');
+                    const vids = Array.isArray(cMeta?.videos) ? cMeta.videos : [];
+                    const matchedEp =
+                        vids.find((v) => Number(v.season) === seasonNum && Number(v.episode) === episodeNum) ||
+                        vids.find((v) => Number(v.episode) === episodeNum) ||
+                        vids[0];
+                    if (matchedEp && matchedEp.id) {
+                        const epParsed = parseCastleId(matchedEp.id);
+                        if (epParsed) {
+                            const res = await getNativeCastleStreams(epParsed.movieId, epParsed.episodeId, host);
+                            return res?.streams || [];
+                        }
+                    }
+                }
+                const res = await getNativeCastleStreams(parsed.movieId, null, host);
+                return res?.streams || [];
+            } catch (e) {
+                return [];
+            }
+        };
+
+        const resolveFromMovieBox = async () => {
+            try {
+                const candidates = await getNativeMovieBoxCatalog(isSeries ? 'series' : 'movie', title);
+                const best = pickBestMediaMatch(candidates, title, isSeries ? 'series' : 'movie');
+                if (!best || !best.id) return [];
+                if (isSeries && best.id.startsWith('native:mb:')) {
+                    const p = best.id.split(':');
+                    const sid = p[2] || '';
+                    const dp = p.slice(4).join(':') || '';
+                    const res = await getNativeMovieBoxStreams(`native:mbep:${sid}:${seasonNum}:${episodeNum}:${dp}`, host || '');
+                    return res?.streams || [];
+                }
+                const res = await getNativeMovieBoxStreams(best.id, host || '');
+                return res?.streams || [];
+            } catch (e) {
+                return [];
+            }
+        };
+
+        const [castleStreams, mbStreams] = await Promise.all([resolveFromCastle(), resolveFromMovieBox()]);
+        const combined = [...castleStreams, ...mbStreams];
+        const seenUrls = new Set();
+        const deduped = combined.filter((s) => {
+            if (!s || !s.url || seenUrls.has(s.url)) return false;
+            seenUrls.add(s.url);
+            return true;
+        });
+        return { streams: deduped };
+    } catch (err) {
+        console.error(`Native OTT stream resolver error (${rawId}):`, err.message);
         return { streams: [] };
     }
 }
@@ -7620,9 +7982,14 @@ const server = http.createServer(async (req, res) => {
                     catalogCachedItems: Array.isArray(cachedCastleCatalog) ? cachedCastleCatalog.length : 0
                 },
                 netmirror: {
-                    mode: 'NewTV API (tv.imgcdn.kim/newtv/) + OTP auth',
+                    mode: Date.now() < netMirrorBlockedUntil
+                        ? 'Auto-Failover: TMDB OTT Catalog + Castle HLS / MovieBox MP4'
+                        : 'NewTV API (tv.imgcdn.kim/newtv/) + OTP auth',
                     tokenActive: Boolean(cachedNetMirrorToken),
-                    cachedOtts: Array.from(netMirrorCatalogCache.keys())
+                    blockedOnHost: Date.now() < netMirrorBlockedUntil,
+                    lastError: netMirrorLastError,
+                    cachedOtts: Array.from(netMirrorCatalogCache.keys()),
+                    fallbackCachedOtts: Array.from(ottFallbackCatalogCache.keys())
                 },
                 cricify: { apiBase: cachedCricifyBaseUrl, eventsCached: Array.isArray(cachedCricifyEvents) ? cachedCricifyEvents.length : 0 },
                 moviebox: { baseUrl: MOVIEBOX_BASE },
@@ -8494,6 +8861,14 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        // 🌐 Automatic OTT Failover Stream Resolver (TMDB OTT -> Castle HLS + MovieBox MP4)
+        if (rawId.startsWith('native:ott:') || rawId.startsWith('native:ottep:')) {
+            const result = await getNativeOttStreams(rawId, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
         // 🍿 Native MovieBox MP4 Stream Resolver
         if (rawId.startsWith('native:mb:') || rawId.startsWith('native:mbep:')) {
             const result = await getNativeMovieBoxStreams(rawId, host);
@@ -9354,6 +9729,15 @@ const server = http.createServer(async (req, res) => {
             const restNm = decodedMetaPath.split('native:nm:')[1].replace(/\.json$/i, '');
             const [ottNm, idNm] = restNm.split(':');
             const meta = await getNativeNetMirrorMeta(ottNm || 'nf', idNm || '');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
+        // 🌐 Automatic OTT Failover Meta Resolver (TMDB multi-season/movie metadata)
+        if (decodedMetaPath.includes('native:ott:')) {
+            const restOtt = decodedMetaPath.split('native:ott:')[1].replace(/\.json$/i, '');
+            const [ottCode, mediaType, tmdbId] = restOtt.split(':');
+            const meta = await getNativeOttMeta(ottCode || 'nf', mediaType || 'movie', tmdbId || '');
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ meta: meta || null }));
             return;

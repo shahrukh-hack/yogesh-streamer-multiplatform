@@ -6809,7 +6809,7 @@
 
         function isChildEpisodeId(id) {
             if (!id) return false;
-            if (id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || id.startsWith('native:gach:') || id.startsWith('native:nmep:')) return true;
+            if (id.startsWith('native:mbep:') || id.startsWith('native:dsep:') || id.startsWith('native:abch:') || id.startsWith('native:gach:') || id.startsWith('native:nmep:') || id.startsWith('native:ottep:')) return true;
             if (id.startsWith('native:castle:') && id.split(':').length >= 4) return true;
             const parts = id.split(':');
             if (parts.length >= 4 && !isNaN(parts[parts.length - 1]) && !isNaN(parts[parts.length - 2])) return true;
@@ -6818,14 +6818,14 @@
 
         function getSeriesBadgeInfo(rootId) {
             const id = String(rootId || '');
-            if (id.startsWith('native:nm:nf:')) {
-                return { typeLabel: '🔴 NETMIRROR NETFLIX', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
+            if (id.startsWith('native:nm:nf:') || id.startsWith('native:ott:nf:')) {
+                return { typeLabel: '🔴 NETFLIX OTT', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
             }
-            if (id.startsWith('native:nm:pv:')) {
-                return { typeLabel: '🔵 NETMIRROR PRIME VIDEO', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
+            if (id.startsWith('native:nm:pv:') || id.startsWith('native:ott:pv:')) {
+                return { typeLabel: '🔵 PRIME VIDEO OTT', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
             }
-            if (id.startsWith('native:nm:hs:')) {
-                return { typeLabel: '⭐ NETMIRROR HOTSTAR', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
+            if (id.startsWith('native:nm:hs:') || id.startsWith('native:ott:hs:')) {
+                return { typeLabel: '⭐ DISNEY+ HOTSTAR OTT', unitShort: 'E', unitLong: 'Episode', isNetMirror: true };
             }
             if (id.startsWith('native:ab:') || id.startsWith('native:ga:')) {
                 return { typeLabel: '🎧 AUDIOBOOK', unitShort: 'Ch', unitLong: 'Chapter', isAudio: true };
@@ -7340,6 +7340,7 @@
                 type === 'series' ||
                 (id && (
                     id.startsWith('native:nm:') ||
+                    id.startsWith('native:ott:') ||
                     id.startsWith('native:ds:') ||
                     id.startsWith('native:ab:') ||
                     id.startsWith('native:ga:') ||
