@@ -22,14 +22,20 @@ object ScraperManager {
     }
 
     suspend fun resolveMovieStreams(tmdbId: Int, title: String): List<StreamServer> = withContext(Dispatchers.IO) {
-        val servers = mutableListOf<StreamServer>()
-        val castleDeferred = async { CastleTVScraper.resolveMovieStreams(tmdbId, title) }
-        val hdhubDeferred = async { HDHub4uScraper.resolveStreams(tmdbId, title) }
-        val movieboxDeferred = async { MovieBoxScraper.resolveStreams(tmdbId, title) }
+        val castleDeferred = async { runCatching { CastleTVScraper.resolveMovieStreams(tmdbId, title) }.getOrDefault(emptyList()) }
+        val netMirrorDeferred = async { runCatching { NetMirrorScraper.resolveStreams(tmdbId, title) }.getOrDefault(emptyList()) }
+        val hdhubDeferred = async { runCatching { HDHub4uScraper.resolveStreams(tmdbId, title) }.getOrDefault(emptyList()) }
+        val movieboxDeferred = async { runCatching { MovieBoxScraper.resolveStreams(tmdbId, title) }.getOrDefault(emptyList()) }
 
-        servers.addAll(castleDeferred.await())
-        servers.addAll(hdhubDeferred.await())
-        servers.addAll(movieboxDeferred.await())
-        servers
+        val combined = mutableListOf<StreamServer>()
+        combined.addAll(castleDeferred.await())
+        combined.addAll(netMirrorDeferred.await())
+        combined.addAll(hdhubDeferred.await())
+        combined.addAll(movieboxDeferred.await())
+
+        // Prioritize Direct HLS streams ahead of embed iframe fallbacks and deduplicate by URL
+        combined
+            .distinctBy { it.streamUrl }
+            .sortedByDescending { it.isHls }
     }
 }

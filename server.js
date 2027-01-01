@@ -2321,6 +2321,281 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
 }
 
 // ============================================================================
+// 🎬 NATIVE IN-HOUSE NETMIRROR NEWTV ENGINE (Netflix / Prime Video / Hotstar)
+// Direct NewTV API client (tv.imgcdn.kim/newtv/) with OTP auth & Direct HLS
+// ============================================================================
+const NETMIRROR_API_BASE = 'https://tv.imgcdn.kim/newtv/';
+const NETMIRROR_DEFAULT_REFERER = 'https://net90.cc';
+const NETMIRROR_HEADERS = {
+    'x-requested-with': 'NetmirrorNewTV v1.0',
+    'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0 /OS.GatuNewTV v1.0',
+    'Accept': 'application/json, text/plain, */*'
+};
+
+let cachedNetMirrorToken = null;
+let lastNetMirrorTokenFetch = 0;
+const netMirrorCatalogCache = new Map();
+const netMirrorMetaCache = new Map();
+
+function netMirrorHttpGet(route, extraHeaders = {}, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+        const req = https.request(
+            `${NETMIRROR_API_BASE}${route}`,
+            { method: 'GET', headers: { ...NETMIRROR_HEADERS, ...extraHeaders }, timeout: timeoutMs },
+            (res) => {
+                let data = '';
+                res.on('data', (c) => (data += c));
+                res.on('end', () => resolve({ status: res.statusCode, body: data }));
+            }
+        );
+        req.on('error', reject);
+        req.on('timeout', () => {
+            req.destroy();
+            reject(new Error(`NetMirror NewTV timeout on ${route}`));
+        });
+        req.end();
+    });
+}
+
+async function getNetMirrorUserToken(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedNetMirrorToken && (now - lastNetMirrorTokenFetch < 2700000)) {
+        return cachedNetMirrorToken;
+    }
+    const res = await netMirrorHttpGet('otp.php', { otp: '111111' }, 9000);
+    const parsed = JSON.parse((res.body || '').trim());
+    if (!parsed || !parsed.usertoken) {
+        throw new Error('NetMirror otp.php returned no usertoken');
+    }
+    cachedNetMirrorToken = String(parsed.usertoken).trim();
+    lastNetMirrorTokenFetch = now;
+    return cachedNetMirrorToken;
+}
+
+function buildNetMirrorPoster(template, id, ott) {
+    if (template && template.includes('------------------')) {
+        return template.replace('------------------', id);
+    }
+    if (ott === 'hs') return `https://imgcdn.kim/hs/v/166/${id}.jpg`;
+    return `https://imgcdn.kim/poster/v/${id}.jpg`;
+}
+
+function netMirrorOttLabel(ott) {
+    if (ott === 'pv') return 'Prime Video';
+    if (ott === 'hs') return 'Disney+ Hotstar';
+    return 'Netflix';
+}
+
+async function getNativeNetMirrorCatalog(ott = 'nf', searchQuery = '') {
+    const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
+    const ottName = netMirrorOttLabel(safeOtt);
+    const q = (searchQuery || '').trim();
+
+    try {
+        const token = await getNetMirrorUserToken(false);
+        if (q) {
+            const res = await netMirrorHttpGet(
+                `search.php?s=${encodeURIComponent(q)}`,
+                { ott: safeOtt, usertoken: token },
+                10000
+            );
+            const data = JSON.parse((res.body || '').trim());
+            const list = Array.isArray(data?.searchResult) ? data.searchResult : [];
+            const template = data?.imgcdn || '';
+            const results = [];
+            const seen = new Set();
+            for (const item of list) {
+                const id = String(item?.id || '').trim();
+                const title = String(item?.t || '').trim();
+                if (!id || !title || seen.has(id)) continue;
+                seen.add(id);
+                const poster = buildNetMirrorPoster(template, id, safeOtt);
+                results.push({
+                    id: `native:nm:${safeOtt}:${id}`,
+                    name: title,
+                    type: 'movie',
+                    poster,
+                    background: poster,
+                    imdbRating: '8.2',
+                    description: `${title} • NetMirror ${ottName} Direct HLS (Web & iPhone Ready)`,
+                    cat: ottName.toUpperCase(),
+                    isWebPlayable: true
+                });
+            }
+            return results;
+        }
+
+        const now = Date.now();
+        const cached = netMirrorCatalogCache.get(safeOtt);
+        if (cached && (now - cached.ts < 900000)) {
+            return cached.items;
+        }
+
+        const res = await netMirrorHttpGet(
+            'main.php',
+            { ott: safeOtt, Page: 'all', Recentplay: '', Watchlist: '', usertoken: token },
+            12000
+        );
+        const data = JSON.parse((res.body || '').trim());
+        const cats = Array.isArray(data?.post) ? data.post : [];
+        const templateV = data?.imgcdn_v || data?.imgcdn || '';
+        const items = [];
+        const seen = new Set();
+
+        for (const cat of cats) {
+            const cateName = String(cat?.cate || ottName).trim();
+            const isSeriesCat = /series|shows|tv|drama|anime/i.test(cateName);
+            const ids = String(cat?.ids || '').split(',').map((s) => s.trim()).filter(Boolean);
+            for (const id of ids) {
+                if (seen.has(id)) continue;
+                seen.add(id);
+                const poster = buildNetMirrorPoster(templateV, id, safeOtt);
+                items.push({
+                    id: `native:nm:${safeOtt}:${id}`,
+                    name: `${ottName} • ${cateName}`,
+                    type: isSeriesCat ? 'series' : 'movie',
+                    poster,
+                    background: poster,
+                    imdbRating: '8.3',
+                    description: `${cateName} • NetMirror ${ottName} Direct HLS`,
+                    cat: ottName.toUpperCase(),
+                    isWebPlayable: true
+                });
+                if (items.length >= 160) break;
+            }
+            if (items.length >= 160) break;
+        }
+
+        if (items.length > 0) {
+            netMirrorCatalogCache.set(safeOtt, { ts: now, items });
+        }
+        return items;
+    } catch (err) {
+        console.error(`Native NetMirror catalog error (${safeOtt}):`, err.message);
+        return (netMirrorCatalogCache.get(safeOtt) || {}).items || [];
+    }
+}
+
+async function getNativeNetMirrorMeta(ott, itemId) {
+    const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
+    const cacheKey = `${safeOtt}:${itemId}`;
+    const cached = netMirrorMetaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 1800000)) {
+        return cached.data;
+    }
+    try {
+        const token = await getNetMirrorUserToken(false);
+        const res = await netMirrorHttpGet(
+            `post.php?id=${encodeURIComponent(itemId)}`,
+            { ott: safeOtt, usertoken: token },
+            10000
+        );
+        const post = JSON.parse((res.body || '').trim());
+        const title = String(post?.title || post?.title_name || `NetMirror ${itemId}`).trim();
+        const isSeries = post?.type === 't' || (Array.isArray(post?.episodes) && post.episodes.length > 1);
+        const poster = buildNetMirrorPoster(post?.main_poster || '', itemId, safeOtt);
+        const epTemplate = post?.ep_poster || post?.main_poster || '';
+
+        const videos = [];
+        const rawEps = Array.isArray(post?.episodes) ? post.episodes : [];
+        if (isSeries && rawEps.length > 0) {
+            rawEps.forEach((ep, idx) => {
+                if (!ep || !ep.id) return;
+                let seasonNum = 1;
+                if (Array.isArray(ep.info)) {
+                    const sTag = ep.info.find((x) => /^S\d+$/i.test(String(x)));
+                    if (sTag) seasonNum = parseInt(String(sTag).slice(1), 10) || 1;
+                }
+                const epNum = parseInt(String(ep.ep || idx + 1), 10) || (idx + 1);
+                videos.push({
+                    id: `native:nm:${safeOtt}:${ep.id}`,
+                    title: ep.t || `Episode ${epNum}`,
+                    season: seasonNum,
+                    episode: epNum,
+                    overview: ep.ep_desc || '',
+                    thumbnail: buildNetMirrorPoster(epTemplate, String(ep.id), safeOtt)
+                });
+            });
+        }
+
+        const metaObj = {
+            id: `native:nm:${safeOtt}:${itemId}`,
+            type: isSeries ? 'series' : 'movie',
+            name: title,
+            poster,
+            background: poster,
+            releaseInfo: post?.year ? String(post.year) : '',
+            imdbRating: '8.3',
+            description: post?.desc || `${title} • NetMirror ${netMirrorOttLabel(safeOtt)} Direct HLS`,
+            videos: videos.length > 0 ? videos : undefined
+        };
+        if (netMirrorMetaCache.size > 300) {
+            const firstKey = netMirrorMetaCache.keys().next().value;
+            if (firstKey) netMirrorMetaCache.delete(firstKey);
+        }
+        netMirrorMetaCache.set(cacheKey, { ts: Date.now(), data: metaObj });
+        return metaObj;
+    } catch (err) {
+        console.error(`Native NetMirror meta error (${safeOtt}/${itemId}):`, err.message);
+        return null;
+    }
+}
+
+async function getNativeNetMirrorStreams(ott, itemId, host = null) {
+    const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
+    const ottName = netMirrorOttLabel(safeOtt);
+    try {
+        const fetchPlayer = async (forceToken) => {
+            const token = await getNetMirrorUserToken(forceToken);
+            const res = await netMirrorHttpGet(
+                `player.php?id=${encodeURIComponent(itemId)}`,
+                { ott: safeOtt, usertoken: token },
+                10000
+            );
+            return JSON.parse((res.body || '').trim());
+        };
+
+        let pData = await fetchPlayer(false);
+        if (!pData || pData.status === 'otp' || !pData.video_link || !String(pData.video_link).includes('?in=')) {
+            pData = await fetchPlayer(true);
+        }
+        const videoLink = String(pData?.video_link || '').trim();
+        if (!videoLink) return { streams: [] };
+
+        const referer = String(pData?.referer || NETMIRROR_DEFAULT_REFERER).trim();
+        const title = String(pData?.title || `NetMirror ${ottName}`).trim();
+        const epTitle = pData?.ep_title && pData.ep_title !== 'MOVIE' ? ` • ${pData.ep_title}` : '';
+        const streams = [];
+
+        if (host) {
+            const proto = host.includes('localhost') || host.includes('127.0.0.1') ? 'http' : 'https';
+            const proxiedUrl = `${proto}://${host}/proxy/stream/playlist.m3u8?url=${encodeURIComponent(videoLink)}&referer=${encodeURIComponent(referer)}`;
+            streams.push({
+                name: `⚡ [In-App Player] NetMirror ${ottName} HD`,
+                title: `${title}${epTitle} • Multi-Audio Direct HLS`,
+                url: proxiedUrl,
+                behaviorHints: { notWebReady: false }
+            });
+        }
+
+        streams.push({
+            name: `🎬 NetMirror ${ottName} Direct HLS`,
+            title: `${title}${epTitle} • Multi-Audio Direct HLS`,
+            url: videoLink,
+            behaviorHints: {
+                notWebReady: false,
+                proxyHeaders: { request: { Referer: referer } }
+            }
+        });
+
+        return { streams };
+    } catch (err) {
+        console.error(`Native NetMirror stream error (${safeOtt}/${itemId}):`, err.message);
+        return { streams: [] };
+    }
+}
+
+// ============================================================================
 // 🍿 NATIVE MOVIEBOX (Netflix / Prime / Disney+ / Bollywood / Hollywood MP4)
 // ============================================================================
 const MOVIEBOX_BASE = 'https://movie-box.co';
@@ -6222,7 +6497,34 @@ const nativeSouthFreakCatalog = {
                     { name: 'skip', isRequired: false }
                 ]
             };
-            const finalCatalogs = [nativeSportsCatalog, nativeWebSeriesCatalog, native9kSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, native9kGujaratiCatalog, native9kMoviesCatalog, nativeRogMoviesCatalog, nativeSouthFreakCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
+const nativeNetMirrorNetflixCatalog = {
+                type: 'movie',
+                id: 'native_netmirror_netflix',
+                name: '🎬 NetMirror Netflix (Multi-Audio Direct HLS)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+const nativeNetMirrorPrimeCatalog = {
+                type: 'movie',
+                id: 'native_netmirror_prime',
+                name: '🎬 NetMirror Prime Video (Multi-Audio Direct HLS)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+const nativeNetMirrorHotstarCatalog = {
+                type: 'movie',
+                id: 'native_netmirror_hotstar',
+                name: '🎬 NetMirror Disney+ Hotstar (Multi-Audio Direct HLS)',
+                extra: [
+                    { name: 'search', isRequired: false },
+                    { name: 'skip', isRequired: false }
+                ]
+            };
+            const finalCatalogs = [nativeSportsCatalog, nativeNetMirrorNetflixCatalog, nativeNetMirrorPrimeCatalog, nativeNetMirrorHotstarCatalog, nativeWebSeriesCatalog, native9kSeriesCatalog, nativeAnimeCatalog, nativeCartoonsCatalog, nativeGujaratiCatalog, native9kGujaratiCatalog, native9kMoviesCatalog, nativeRogMoviesCatalog, nativeSouthFreakCatalog, nativeHDHubCatalog, nativeVegaCatalog, ...filteredCatalogs];
             cachedManifest = {
                 id: 'org.yogeshstreamer.addon',
                 version: '1.2.1',
@@ -6231,7 +6533,7 @@ const nativeSouthFreakCatalog = {
                 logo: BRAND_LOGO,
                 background: BRAND_LOGO,
                 types: ['movie', 'series', 'tv'],
-                idPrefixes: ['tt', 'cnc:'],
+                idPrefixes: ['tt', 'cnc:', 'native:'],
                 catalogs: finalCatalogs,
                 resources: [
                     'stream',
@@ -6239,7 +6541,7 @@ const nativeSouthFreakCatalog = {
                     {
                         name: 'meta',
                         types: ['movie', 'series', 'tv'],
-                        idPrefixes: ['cnc:']
+                        idPrefixes: ['cnc:', 'native:']
                     },
                     'subtitles'
                 ],
@@ -6259,6 +6561,9 @@ const nativeSouthFreakCatalog = {
     // Safe fallback if upstream is unreachable — still expose all native catalogs!
     const fallbackNativeCatalogs = [
         { type: 'tv', id: 'native_live_sports_tv', name: '⚡ Live Cricket & Sports (Direct 0ms HD)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_netmirror_netflix', name: '🎬 NetMirror Netflix (Multi-Audio Direct HLS)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_netmirror_prime', name: '🎬 NetMirror Prime Video (Multi-Audio Direct HLS)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
+        { type: 'movie', id: 'native_netmirror_hotstar', name: '🎬 NetMirror Disney+ Hotstar (Multi-Audio Direct HLS)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_web_series', name: '🔥 Top Trending Web Series (Netflix, Prime, Hotstar)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_9kmovies_series', name: '📺 9kMovies Web Series (Netflix, Prime, Hotstar • Dual Audio)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
         { type: 'series', id: 'native_anikoto_series', name: '⚔️ AniKoto & Anime (Multi-Audio HD Anime)', extra: [{ name: 'search', isRequired: false }, { name: 'skip', isRequired: false }] },
@@ -6744,6 +7049,45 @@ const server = http.createServer(async (req, res) => {
             'Access-Control-Allow-Origin': '*'
         });
         res.end(JSON.stringify({ status: 'ok', service: 'yogesh-streamer-bridge', resolvers: UPSTREAM_RESOLVERS.length, uptime: Math.round(process.uptime()) }));
+        return;
+    }
+
+    // Live Provider & Plugin Health Dashboard endpoint (combines plugins repo health.json + live native engines)
+    if (pathname === '/api/health-status') {
+        let pluginsHealth = null;
+        try {
+            const rawHealth = await fetchTextSimple(
+                'https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/health.json',
+                6000
+            );
+            pluginsHealth = JSON.parse(rawHealth);
+        } catch (_) {}
+        res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=60',
+            'Access-Control-Allow-Origin': '*'
+        });
+        res.end(JSON.stringify({
+            status: 'ok',
+            service: 'yogesh-streamer-bridge',
+            uptimeSeconds: Math.round(process.uptime()),
+            nativeEngines: {
+                castle: {
+                    mode: 'v2.0.7 + ainit device registration + full HLS',
+                    deviceRegistered: Boolean(cachedCastleGuid),
+                    catalogCachedItems: Array.isArray(cachedCastleCatalog) ? cachedCastleCatalog.length : 0
+                },
+                netmirror: {
+                    mode: 'NewTV API (tv.imgcdn.kim/newtv/) + OTP auth',
+                    tokenActive: Boolean(cachedNetMirrorToken),
+                    cachedOtts: Array.from(netMirrorCatalogCache.keys())
+                },
+                cricify: { apiBase: cachedCricifyBaseUrl, eventsCached: Array.isArray(cachedCricifyEvents) ? cachedCricifyEvents.length : 0 },
+                moviebox: { baseUrl: MOVIEBOX_BASE },
+                desiserials: { baseUrl: DESI_SERIALS_BASE }
+            },
+            pluginsHealth
+        }, null, 2));
         return;
     }
 
@@ -7589,6 +7933,17 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
+        // 🎬 Native NetMirror NewTV Direct HLS Stream Resolver
+        if (rawId.startsWith('native:nm:')) {
+            const parts = rawId.slice('native:nm:'.length).split(':');
+            const ottNm = parts[0] || 'nf';
+            const idNm = parts[1] || '';
+            const result = await getNativeNetMirrorStreams(ottNm, idNm, host);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(result));
+            return;
+        }
+
         // 🍿 Native MovieBox MP4 Stream Resolver
         if (rawId.startsWith('native:mb:') || rawId.startsWith('native:mbep:')) {
             const result = await getNativeMovieBoxStreams(rawId, host);
@@ -8180,6 +8535,21 @@ const server = http.createServer(async (req, res) => {
             res.end(JSON.stringify({ metas }));
             return;
         }
+        if (
+            pathname.includes('native_netmirror_') ||
+            pathname.includes('cnc_Netflix_other') ||
+            pathname.includes('cnc_PrimeVideo_other') ||
+            pathname.includes('cnc_Hotstar_other')
+        ) {
+            const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
+            let ott = 'nf';
+            if (pathname.includes('_prime') || pathname.includes('PrimeVideo')) ott = 'pv';
+            else if (pathname.includes('_hotstar') || pathname.includes('Hotstar')) ott = 'hs';
+            const metas = await getNativeNetMirrorCatalog(ott, searchQuery);
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ metas }));
+            return;
+        }
         if (pathname.includes('native_moviebox_movies') || pathname.includes('native_moviebox_series')) {
             const searchQuery = pathname.includes('search=') ? decodeURIComponent(pathname.split('search=')[1].replace('.json', '')) : '';
             const typeFilter = pathname.includes('_series') ? 'series' : 'movie';
@@ -8429,6 +8799,15 @@ const server = http.createServer(async (req, res) => {
             }
         }
         const decodedMetaPath = decodeURIComponent(pathname);
+        // 🎬 Native NetMirror Meta Resolver
+        if (decodedMetaPath.includes('native:nm:')) {
+            const restNm = decodedMetaPath.split('native:nm:')[1].replace(/\.json$/i, '');
+            const [ottNm, idNm] = restNm.split(':');
+            const meta = await getNativeNetMirrorMeta(ottNm || 'nf', idNm || '');
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ meta: meta || null }));
+            return;
+        }
         // 🍿 Native MovieBox Meta Resolver
         if (decodedMetaPath.includes('native:mb:')) {
             const afterMb = decodedMetaPath.slice('/meta/'.length);

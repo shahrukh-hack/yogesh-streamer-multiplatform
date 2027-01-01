@@ -262,31 +262,28 @@
     "id": "AnimeWorldIndia",
     "name": "AnimeWorldIndia",
     "internalName": "AnimeWorldIndia",
-    "version": 17,
+    "version": 18,
     "types": [
       "Movie",
       "TvSeries"
     ],
     "iconUrl": "https://watchanimeworld.top/wp-content/uploads/AW_Smiley.png",
-    "description": "Anime World India - Hindi, Tamil, Telugu Anime & Cartoons with multi-audio",
-    "fileSize": 70650,
+    "description": "AniVortex \u2014 Anime, Movies & TV Series streaming (all languages, subtitles)",
+    "fileSize": 69935,
     "cs3DownloadUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimeWorldIndia.cs3",
     "manifest": {
-      "pluginClassName": "com.laddu100.animeworldindia.AnimeWorldPlugin",
-      "name": "AnimeWorldIndia",
-      "version": 17,
+      "pluginClassName": "com.anivortex.AniVortexPlugin",
+      "name": "AniVortex",
+      "version": 18,
       "requiresResources": false
     },
     "discoveredEndpoints": [
-      "https://buymeacoffee.com",
-      "https://cdn.jsdelivr.net",
-      "https://discord.gg",
-      "https://kshitij8473.github.io",
-      "https://raw.githubusercontent.com",
-      "http://127.0.0.1"
+      "https://api.anivortex.in",
+      "https://api.tmdb.org",
+      "https://image.tmdb.org"
     ],
-    "pluginClassName": "com.laddu100.animeworldindia.AnimeWorldPlugin",
-    "manifestVersion": 17
+    "pluginClassName": "com.anivortex.AniVortexPlugin",
+    "manifestVersion": 18
   },
   {
     "id": "Watch32",

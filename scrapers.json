@@ -369,32 +369,33 @@
     },
     {
       "id": "AnimeWorldIndia",
-      "name": "AnimeWorldIndia",
+      "name": "AniVortex",
       "internalName": "AnimeWorldIndia",
-      "version": 17,
-      "pluginClass": "com.laddu100.animeworldindia.AnimeWorldPlugin",
+      "version": 18,
+      "pluginClass": "com.anivortex.AniVortexPlugin",
       "authors": [
         "raghav"
       ],
       "language": "en",
-      "description": "Anime World India - Hindi, Tamil, Telugu Anime & Cartoons with multi-audio",
+      "description": "AniVortex \u2014 Anime, Movies & TV Series streaming (all languages, subtitles)",
       "iconUrl": "https://watchanimeworld.top/wp-content/uploads/AW_Smiley.png",
       "tvTypes": [],
       "isLive": false,
       "streamCapabilities": {
-        "hls": false,
-        "dash": false,
+        "hls": true,
+        "dash": true,
         "mkv": false,
         "drmClearKey": false
       },
       "targetDomains": [
-        "buymeacoffee.com",
-        "discord.gg",
-        "watchanimeworld.top"
+        "api.anivortex.in",
+        "api.tmdb.org"
       ],
-      "apiEndpoints": [],
+      "apiEndpoints": [
+        "https://api.tmdb.org/3/search/"
+      ],
       "downloadUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimeWorldIndia.cs3",
-      "fileSize": 70650,
+      "fileSize": 69935,
       "lastAnalyzed": "2026-11-07T22:00:00Z"
     },
     {
