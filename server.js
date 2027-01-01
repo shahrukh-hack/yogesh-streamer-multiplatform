@@ -1988,6 +1988,416 @@ async function expandCastleFullHlsUrls(rawVideoUrl) {
     return checks.filter(Boolean);
 }
 
+// ---------- Castle MPEG-TS Multi-Audio Proxy (0% Transcoding, Pure 188-byte TS PMT Filter) ----------
+const CASTLE_AUDIO_STREAM_TYPES = new Set([0x03, 0x04, 0x0F, 0x11, 0x81, 0x87]);
+const CASTLE_VIDEO_STREAM_TYPES = new Set([0x01, 0x02, 0x10, 0x1B, 0x24]);
+const CASTLE_ISO_LANG_MAP = {
+    hin: 'Hindi', tam: 'Tamil', tel: 'Telugu', kan: 'Kannada', mal: 'Malayalam',
+    eng: 'English', ben: 'Bengali', mar: 'Marathi', guj: 'Gujarati', pan: 'Punjabi',
+    urd: 'Urdu', ori: 'Odia', asm: 'Assamese', kor: 'Korean', jpn: 'Japanese',
+    spa: 'Spanish', fre: 'French', fra: 'French', deu: 'German', ger: 'German',
+    rus: 'Russian', chi: 'Chinese', zho: 'Chinese', ara: 'Arabic', por: 'Portuguese',
+    ita: 'Italian', tur: 'Turkish', tha: 'Thai', ind: 'Indonesian', vie: 'Vietnamese'
+};
+const castleAudioTrackCache = new Map();
+
+const MPEGTS_CRC32_TABLE = (() => {
+    const tbl = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+        let c = i << 24;
+        for (let b = 0; b < 8; b++) {
+            c = (c & 0x80000000) ? (((c << 1) ^ 0x04C11DB7) >>> 0) : ((c << 1) >>> 0);
+        }
+        tbl[i] = c >>> 0;
+    }
+    return tbl;
+})();
+
+function mpegtsCrc32(buf, start, end) {
+    let crc = 0xFFFFFFFF;
+    for (let i = start; i < end; i++) {
+        crc = (((crc << 8) >>> 0) ^ MPEGTS_CRC32_TABLE[((crc >>> 24) ^ buf[i]) & 0xFF]) >>> 0;
+    }
+    return crc >>> 0;
+}
+
+function castleIsoToLabel(code, fallbackIdx) {
+    const clean = String(code || '').toLowerCase().trim();
+    if (CASTLE_ISO_LANG_MAP[clean]) return CASTLE_ISO_LANG_MAP[clean];
+    if (clean && clean !== 'und') return clean.toUpperCase();
+    return `Audio ${fallbackIdx + 1}`;
+}
+
+function castleFetchBuffer(targetUrl, extraHeaders = {}, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+        try {
+            const parsed = new URL(targetUrl);
+            const lib = parsed.protocol === 'http:' ? http : https;
+            const agent = parsed.protocol === 'http:' ? KEEP_ALIVE_HTTP_AGENT : KEEP_ALIVE_HTTPS_AGENT;
+            const req = lib.request(
+                parsed,
+                {
+                    method: 'GET',
+                    agent,
+                    headers: { 'User-Agent': 'okhttp/4.9.3', ...extraHeaders },
+                    timeout: timeoutMs
+                },
+                (res) => {
+                    if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                        const nextUrl = new URL(res.headers.location, parsed).toString();
+                        res.resume();
+                        return castleFetchBuffer(nextUrl, extraHeaders, timeoutMs).then(resolve).catch(reject);
+                    }
+                    const chunks = [];
+                    res.on('data', (c) => chunks.push(c));
+                    res.on('end', () => {
+                        let buf = Buffer.concat(chunks);
+                        const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+                        try {
+                            if (enc.includes('br')) buf = zlib.brotliDecompressSync(buf);
+                            else if (enc.includes('gzip')) buf = zlib.gunzipSync(buf);
+                            else if (enc.includes('deflate')) buf = zlib.inflateSync(buf);
+                        } catch (_) {}
+                        resolve({ status: res.statusCode, headers: res.headers, buffer: buf });
+                    });
+                }
+            );
+            req.on('error', reject);
+            req.on('timeout', () => {
+                req.destroy();
+                reject(new Error('Castle CDN fetch timeout'));
+            });
+            req.end();
+        } catch (err) {
+            reject(err);
+        }
+    });
+}
+
+function parseCastleTsStructure(tsBuf) {
+    let pmtPid = null;
+    const videoPids = new Set();
+    const audioStreams = [];
+    const seenAudio = new Set();
+    const start = tsBuf.indexOf(0x47);
+    if (start === -1) return { pmtPid: null, videoPids, audioStreams };
+
+    for (let off = start; off + 188 <= tsBuf.length; off += 188) {
+        if (tsBuf[off] !== 0x47) continue;
+        const pusi = (tsBuf[off + 1] & 0x40) !== 0;
+        const pid = ((tsBuf[off + 1] & 0x1F) << 8) | tsBuf[off + 2];
+        const afc = (tsBuf[off + 3] >> 4) & 0x03;
+        if (!pusi || (afc !== 1 && afc !== 3)) continue;
+        let pos = off + 4;
+        if (afc === 3) pos += 1 + tsBuf[off + 4];
+        if (pos >= off + 188) continue;
+        pos += 1 + tsBuf[pos]; // PSI pointer_field
+        if (pos + 12 >= off + 188) continue;
+
+        if (pid === 0 && pmtPid === null && tsBuf[pos] === 0x00) {
+            const secLen = ((tsBuf[pos + 1] & 0x0F) << 8) | tsBuf[pos + 2];
+            const secEnd = Math.min(off + 188, pos + 3 + secLen - 4);
+            for (let p = pos + 8; p + 4 <= secEnd; p += 4) {
+                const prog = (tsBuf[p] << 8) | tsBuf[p + 1];
+                const epid = ((tsBuf[p + 2] & 0x1F) << 8) | tsBuf[p + 3];
+                if (prog !== 0) {
+                    pmtPid = epid;
+                    break;
+                }
+            }
+        } else if (pmtPid !== null && pid === pmtPid && tsBuf[pos] === 0x02) {
+            const secLen = ((tsBuf[pos + 1] & 0x0F) << 8) | tsBuf[pos + 2];
+            const progInfoLen = ((tsBuf[pos + 10] & 0x0F) << 8) | tsBuf[pos + 11];
+            const secEnd = Math.min(off + 188, pos + 3 + secLen - 4);
+            let p = pos + 12 + progInfoLen;
+            while (p + 5 <= secEnd) {
+                const stype = tsBuf[p];
+                const epid = ((tsBuf[p + 1] & 0x1F) << 8) | tsBuf[p + 2];
+                const esLen = ((tsBuf[p + 3] & 0x0F) << 8) | tsBuf[p + 4];
+                if (CASTLE_VIDEO_STREAM_TYPES.has(stype)) {
+                    videoPids.add(epid);
+                } else if (CASTLE_AUDIO_STREAM_TYPES.has(stype) && !seenAudio.has(epid)) {
+                    seenAudio.add(epid);
+                    let iso = '';
+                    let dp = p + 5;
+                    const descEnd = Math.min(secEnd, p + 5 + esLen);
+                    while (dp + 2 <= descEnd) {
+                        const dtag = tsBuf[dp];
+                        const dlen = tsBuf[dp + 1];
+                        if (dtag === 0x0A && dlen >= 3 && dp + 5 <= descEnd) {
+                            iso = tsBuf.subarray(dp + 2, dp + 5).toString('ascii').replace(/[^a-zA-Z]/g, '').toLowerCase();
+                            break;
+                        }
+                        dp += 2 + dlen;
+                    }
+                    audioStreams.push({
+                        pid: epid,
+                        lang: iso || 'und',
+                        name: castleIsoToLabel(iso, audioStreams.length)
+                    });
+                }
+                p += 5 + esLen;
+            }
+            break;
+        }
+    }
+    return { pmtPid, videoPids, audioStreams };
+}
+
+function rewriteCastlePmtPacket(pkt, mode, keepAudioPid, allAudioPids, videoPids) {
+    const pusi = (pkt[1] & 0x40) !== 0;
+    const afc = (pkt[3] >> 4) & 0x03;
+    if (!pusi || (afc !== 1 && afc !== 3)) return pkt;
+    let payloadStart = 4;
+    if (afc === 3) payloadStart += 1 + pkt[4];
+    if (payloadStart >= 188) return pkt;
+    const ptr = pkt[payloadStart];
+    const secStart = payloadStart + 1 + ptr;
+    if (secStart + 12 >= 188 || pkt[secStart] !== 0x02) return pkt;
+
+    const origSecLen = ((pkt[secStart + 1] & 0x0F) << 8) | pkt[secStart + 2];
+    const progInfoLen = ((pkt[secStart + 10] & 0x0F) << 8) | pkt[secStart + 11];
+    const origEnd = secStart + 3 + origSecLen - 4;
+    if (origEnd > 184) return pkt;
+
+    const esStart = secStart + 12 + progInfoLen;
+    const keptEsChunks = [];
+    let p = esStart;
+    while (p + 5 <= origEnd) {
+        const stype = pkt[p];
+        const epid = ((pkt[p + 1] & 0x1F) << 8) | pkt[p + 2];
+        const esLen = ((pkt[p + 3] & 0x0F) << 8) | pkt[p + 4];
+        const entryEnd = p + 5 + esLen;
+        if (entryEnd > origEnd) break;
+
+        const isAudio = CASTLE_AUDIO_STREAM_TYPES.has(stype) || allAudioPids.has(epid);
+        const isVideo = CASTLE_VIDEO_STREAM_TYPES.has(stype) || videoPids.has(epid);
+
+        let keep = true;
+        if (mode === 'mux') {
+            keep = !isAudio || epid === keepAudioPid;
+        } else if (mode === 'video') {
+            keep = !isAudio;
+        } else if (mode === 'audio') {
+            keep = isAudio && epid === keepAudioPid;
+        }
+        if (keep) {
+            keptEsChunks.push(pkt.subarray(p, entryEnd));
+        }
+        p = entryEnd;
+    }
+
+    const out = Buffer.alloc(188, 0xFF);
+    pkt.copy(out, 0, 0, esStart);
+
+    // In audio-only mode, point PCR_PID at the kept audio PID so players don't stall waiting for dropped video PCR
+    if (mode === 'audio' && keepAudioPid > 0) {
+        out[secStart + 8] = (out[secStart + 8] & 0xE0) | ((keepAudioPid >> 8) & 0x1F);
+        out[secStart + 9] = keepAudioPid & 0xFF;
+    }
+
+    let writePos = esStart;
+    for (const chunk of keptEsChunks) {
+        chunk.copy(out, writePos);
+        writePos += chunk.length;
+    }
+
+    const newSecLen = (writePos - (secStart + 3)) + 4;
+    out[secStart + 1] = (out[secStart + 1] & 0xF0) | ((newSecLen >> 8) & 0x0F);
+    out[secStart + 2] = newSecLen & 0xFF;
+
+    const crc = mpegtsCrc32(out, secStart, writePos);
+    out[writePos] = (crc >>> 24) & 0xFF;
+    out[writePos + 1] = (crc >>> 16) & 0xFF;
+    out[writePos + 2] = (crc >>> 8) & 0xFF;
+    out[writePos + 3] = crc & 0xFF;
+    return out;
+}
+
+function filterCastleTsBuffer(tsBuf, mode, keepAudioPid) {
+    const struct = parseCastleTsStructure(tsBuf);
+    const { pmtPid, videoPids, audioStreams } = struct;
+    if (pmtPid === null || audioStreams.length === 0) return tsBuf;
+
+    const allAudioPids = new Set(audioStreams.map((a) => a.pid));
+    const start = tsBuf.indexOf(0x47);
+    if (start === -1) return tsBuf;
+
+    const outChunks = [];
+    for (let off = start; off + 188 <= tsBuf.length; off += 188) {
+        if (tsBuf[off] !== 0x47) continue;
+        const pid = ((tsBuf[off + 1] & 0x1F) << 8) | tsBuf[off + 2];
+        if (pid === pmtPid) {
+            outChunks.push(rewriteCastlePmtPacket(tsBuf.subarray(off, off + 188), mode, keepAudioPid, allAudioPids, videoPids));
+            continue;
+        }
+        if (mode === 'mux') {
+            if (allAudioPids.has(pid) && pid !== keepAudioPid) continue;
+        } else if (mode === 'video') {
+            if (allAudioPids.has(pid)) continue;
+        } else if (mode === 'audio') {
+            if (videoPids.has(pid) || (allAudioPids.has(pid) && pid !== keepAudioPid)) continue;
+        }
+        outChunks.push(tsBuf.subarray(off, off + 188));
+    }
+    return Buffer.concat(outChunks);
+}
+
+async function probeCastleAudioTracks(playlistUrl) {
+    const cached = castleAudioTrackCache.get(playlistUrl);
+    if (cached && (Date.now() - cached.ts < 3600000)) {
+        return cached.data;
+    }
+    try {
+        const plRes = await castleFetchBuffer(playlistUrl, {}, 8000);
+        if (plRes.status !== 200) return [];
+        const text = plRes.buffer.toString('utf8');
+        if (!text.includes('#EXTM3U')) return [];
+        const firstSeg = text
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => l && !l.startsWith('#'));
+        if (!firstSeg) return [];
+        const segUrl = new URL(firstSeg, playlistUrl).toString();
+        const segRes = await castleFetchBuffer(segUrl, { Range: 'bytes=0-32767' }, 8000);
+        if (segRes.status !== 200 && segRes.status !== 206) return [];
+        const { audioStreams } = parseCastleTsStructure(segRes.buffer);
+        if (castleAudioTrackCache.size > 400) {
+            const firstKey = castleAudioTrackCache.keys().next().value;
+            if (firstKey) castleAudioTrackCache.delete(firstKey);
+        }
+        castleAudioTrackCache.set(playlistUrl, { ts: Date.now(), data: audioStreams });
+        return audioStreams;
+    } catch (_) {
+        return [];
+    }
+}
+
+async function handleCastleAudioProxyRequest(req, res, pathname, parsedUrl, host) {
+    const targetUrl = parsedUrl.query.url;
+    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
+        res.writeHead(400, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Missing or invalid url parameter');
+        return;
+    }
+    const proto = (host && (host.includes('localhost') || host.includes('127.0.0.1'))) ? 'http' : 'https';
+    const baseOrigin = host ? `${proto}://${host}` : '';
+
+    try {
+        // 1. Master HLS Playlist with #EXT-X-MEDIA audio renditions for native player Audio Picker
+        if (pathname === '/proxy/castle/master.m3u8') {
+            const qNum = parseInt(parsedUrl.query.q || '1080', 10) || 1080;
+            const bw = qNum >= 1080 ? 3500000 : (qNum >= 720 ? 1800000 : 900000);
+            const resStr = qNum >= 1080 ? '1920x1080' : (qNum >= 720 ? '1280x720' : '854x480');
+            const tracks = await probeCastleAudioTracks(targetUrl);
+            if (!tracks || tracks.length <= 1) {
+                // Single track fallback: redirect to standard proxied playlist
+                const directPl = await castleFetchBuffer(targetUrl, {}, 10000);
+                res.writeHead(directPl.status, {
+                    'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+                    'Access-Control-Allow-Origin': '*',
+                    'Cache-Control': 'public, max-age=60'
+                });
+                res.end(directPl.buffer);
+                return;
+            }
+            const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-INDEPENDENT-SEGMENTS'];
+            tracks.forEach((tr, idx) => {
+                const isDef = idx === 0 ? 'YES' : 'NO';
+                const audioUri = `${baseOrigin}/proxy/castle/playlist.m3u8?url=${encodeURIComponent(targetUrl)}&pid=${tr.pid}&mode=audio`;
+                const safeName = tr.name.replace(/"/g, '');
+                lines.push(
+                    `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="castle-audio",NAME="${safeName}",LANGUAGE="${tr.lang}",DEFAULT=${isDef},AUTOSELECT=YES,URI="${audioUri}"`
+                );
+            });
+            const videoUri = `${baseOrigin}/proxy/castle/playlist.m3u8?url=${encodeURIComponent(targetUrl)}&pid=0&mode=video`;
+            lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${resStr},AUDIO="castle-audio"`);
+            lines.push(videoUri);
+
+            res.writeHead(200, {
+                'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'public, max-age=120'
+            });
+            res.end(lines.join('\n') + '\n');
+            return;
+        }
+
+        // 2. Rewritten Media Playlist (mux = video+single audio PID, video = video only, audio = single audio PID)
+        if (pathname === '/proxy/castle/playlist.m3u8') {
+            const pid = parseInt(parsedUrl.query.pid || '0', 10) || 0;
+            const mode = ['mux', 'video', 'audio'].includes(parsedUrl.query.mode) ? parsedUrl.query.mode : 'mux';
+            const plRes = await castleFetchBuffer(targetUrl, {}, 12000);
+            if (plRes.status !== 200) {
+                res.writeHead(plRes.status || 502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+                res.end('Upstream Castle playlist error');
+                return;
+            }
+            const rawLines = plRes.buffer.toString('utf8').split(/\r?\n/);
+            const rewritten = rawLines.map((line) => {
+                const trimmed = line.trim();
+                if (!trimmed) return line;
+                if (trimmed.startsWith('#')) {
+                    if (trimmed.includes('URI="')) {
+                        return trimmed.replace(/URI="([^"]+)"/g, (_, u) => {
+                            try {
+                                const abs = new URL(u, targetUrl).toString();
+                                return `URI="${baseOrigin}/proxy/stream/segment.ts?url=${encodeURIComponent(abs)}"`;
+                            } catch (_) {
+                                return `URI="${u}"`;
+                            }
+                        });
+                    }
+                    return line;
+                }
+                try {
+                    const absSeg = new URL(trimmed, targetUrl).toString();
+                    return `${baseOrigin}/proxy/castle/seg.ts?url=${encodeURIComponent(absSeg)}&pid=${pid}&mode=${mode}`;
+                } catch (_) {
+                    return line;
+                }
+            });
+
+            res.writeHead(200, {
+                'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'public, max-age=120'
+            });
+            res.end(rewritten.join('\n'));
+            return;
+        }
+
+        // 3. MPEG-TS Segment Filter (drops unwanted audio/video PIDs & rewrites PMT with valid CRC-32)
+        if (pathname === '/proxy/castle/seg.ts') {
+            const pid = parseInt(parsedUrl.query.pid || '0', 10) || 0;
+            const mode = ['mux', 'video', 'audio'].includes(parsedUrl.query.mode) ? parsedUrl.query.mode : 'mux';
+            const segRes = await castleFetchBuffer(targetUrl, {}, 20000);
+            if (segRes.status !== 200 && segRes.status !== 206) {
+                res.writeHead(segRes.status || 502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+                res.end('Upstream Castle segment error');
+                return;
+            }
+            const filtered = filterCastleTsBuffer(segRes.buffer, mode, pid);
+            res.writeHead(200, {
+                'Content-Type': 'video/mp2t',
+                'Content-Length': filtered.length,
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'public, max-age=300'
+            });
+            res.end(filtered);
+            return;
+        }
+
+        res.writeHead(404, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Unknown Castle proxy route');
+    } catch (err) {
+        if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+            res.end(`Castle audio proxy error: ${err.message}`);
+        }
+    }
+}
+
 function parseCastleId(rawId) {
     if (!rawId) return null;
     if (rawId.startsWith('native:castle:')) {
@@ -2199,7 +2609,7 @@ async function getNativeCastleMeta(movieId, requestedType = 'movie') {
     }
 }
 
-async function getNativeCastleStreams(movieId, episodeId = null) {
+async function getNativeCastleStreams(movieId, episodeId = null, host = null) {
     try {
         const detResp = await castleApiCall(
             'GET',
@@ -2260,6 +2670,8 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
 
         const seenUrls = new Set();
         const uniqueStreams = [];
+        const proto = (host && (host.includes('localhost') || host.includes('127.0.0.1'))) ? 'http' : 'https';
+        const baseOrigin = host ? `${proto}://${host}` : '';
 
         for (const tr of targetTracks) {
             const trLang = (hasIndividual && tr.languageName) ? tr.languageName : langLabel;
@@ -2289,16 +2701,54 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
             // Expand preview/HLS URL into full non-preview 1080p / 720p / 480p playlists
             const expanded = await expandCastleFullHlsUrls(vData.videoUrl);
             if (expanded.length > 0) {
-                for (const item of expanded) {
-                    if (seenUrls.has(item.url)) continue;
-                    seenUrls.add(item.url);
-                    uniqueStreams.push({
-                        name: `⚡ [In-App Player] Castle ${item.label}`,
-                        title: `${epTitle} • ${trLang} • Direct HLS`,
-                        url: item.url,
-                        subtitles: subs,
-                        behaviorHints: { notWebReady: false }
-                    });
+                // Probe MPEG-TS audio PIDs once on the first expanded playlist
+                const audioTracks = baseOrigin ? await probeCastleAudioTracks(expanded[0].url) : [];
+                const isMultiAudio = audioTracks.length > 1;
+                const probedLangLabel = isMultiAudio
+                    ? audioTracks.map((a) => a.name).join(' / ')
+                    : trLang;
+
+                if (isMultiAudio && baseOrigin) {
+                    // 1. Multi-Audio Master HLS (activates built-in Audio Track Picker on Web/iOS/ExoPlayer)
+                    for (const item of expanded) {
+                        const qVal = item.label.includes('1080') ? 1080 : (item.label.includes('720') ? 720 : 480);
+                        const masterUrl = `${baseOrigin}/proxy/castle/master.m3u8?url=${encodeURIComponent(item.url)}&q=${qVal}`;
+                        if (seenUrls.has(masterUrl)) continue;
+                        seenUrls.add(masterUrl);
+                        uniqueStreams.push({
+                            name: `⚡ [Multi-Audio] Castle ${item.label}`,
+                            title: `${epTitle} • ${probedLangLabel} • Switch Audio In-Player`,
+                            url: masterUrl,
+                            subtitles: subs,
+                            behaviorHints: { notWebReady: false }
+                        });
+                    }
+                    // 2. 1-Tap Per-Language Muxed HLS for the best quality (guaranteed fallback for any player)
+                    const bestItem = expanded[0];
+                    for (const at of audioTracks) {
+                        const muxUrl = `${baseOrigin}/proxy/castle/playlist.m3u8?url=${encodeURIComponent(bestItem.url)}&pid=${at.pid}&mode=mux`;
+                        if (seenUrls.has(muxUrl)) continue;
+                        seenUrls.add(muxUrl);
+                        uniqueStreams.push({
+                            name: `🔊 Castle ${bestItem.label} • ${at.name}`,
+                            title: `${epTitle} • ${at.name} Audio • Direct HLS`,
+                            url: muxUrl,
+                            subtitles: subs,
+                            behaviorHints: { notWebReady: false }
+                        });
+                    }
+                } else {
+                    for (const item of expanded) {
+                        if (seenUrls.has(item.url)) continue;
+                        seenUrls.add(item.url);
+                        uniqueStreams.push({
+                            name: `⚡ [In-App Player] Castle ${item.label}`,
+                            title: `${epTitle} • ${probedLangLabel} • Direct HLS`,
+                            url: item.url,
+                            subtitles: subs,
+                            behaviorHints: { notWebReady: false }
+                        });
+                    }
                 }
             } else if (!seenUrls.has(vData.videoUrl)) {
                 seenUrls.add(vData.videoUrl);
@@ -7640,6 +8090,12 @@ const server = http.createServer(async (req, res) => {
         return;
     }
 
+    // Castle MPEG-TS Multi-Audio Proxy: /proxy/castle/master.m3u8, /proxy/castle/playlist.m3u8, /proxy/castle/seg.ts
+    if (pathname.startsWith('/proxy/castle/')) {
+        await handleCastleAudioProxyRequest(req, res, pathname, parsedUrl, host);
+        return;
+    }
+
     // HLS & Mixed Content Stream Proxy: /proxy/stream, /proxy/stream/playlist.m3u8, /proxy/stream/segment.ts
     if (pathname === '/proxy/stream' || pathname.startsWith('/proxy/stream/')) {
         const targetUrl = parsedUrl.query.url;
@@ -7918,15 +8374,16 @@ const server = http.createServer(async (req, res) => {
         // 🏰 Native Castle Direct Stream Resolver (supports both native:castle: and legacy cnc:Q2FzdGxlVFY IDs)
         const castleParsedStream = parseCastleId(rawId);
         if (castleParsedStream) {
-            const cachedCastle = streamCache.get(cacheKey);
+            const castleCacheKey = `${cacheKey}:${host || 'direct'}`;
+            const cachedCastle = streamCache.get(castleCacheKey);
             if (cachedCastle && (Date.now() - cachedCastle.ts < STREAM_CACHE_TTL)) {
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ streams: cachedCastle.streams }));
                 return;
             }
-            const result = await getNativeCastleStreams(castleParsedStream.movieId, castleParsedStream.episodeId);
+            const result = await getNativeCastleStreams(castleParsedStream.movieId, castleParsedStream.episodeId, host);
             if (result.streams.length > 0) {
-                setStreamCache(cacheKey, { streams: result.streams, ts: Date.now() });
+                setStreamCache(castleCacheKey, { streams: result.streams, ts: Date.now() });
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify(result));

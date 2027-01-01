@@ -318,16 +318,43 @@ object CastleTVScraper {
                             if (rawUrl.isNotBlank()) {
                                 val expanded = expandFullHls(rawUrl)
                                 if (expanded.isNotEmpty()) {
-                                    for ((quality, hlsUrl) in expanded) {
-                                        servers.add(
-                                            StreamServer(
-                                                serverName = "CastleTV Direct HLS ($quality)",
-                                                streamUrl = hlsUrl,
-                                                quality = quality,
-                                                isHls = true,
-                                                headers = mapOf("User-Agent" to "okhttp/4.9.3")
+                                    val audioTracks = CastleAudioProxy.probe(expanded.first().second)
+                                    if (audioTracks.size > 1) {
+                                        val langList = audioTracks.joinToString("/") { it.displayName }
+                                        for ((quality, hlsUrl) in expanded) {
+                                            val qNum = quality.removeSuffix("p").toIntOrNull() ?: 1080
+                                            servers.add(
+                                                StreamServer(
+                                                    serverName = "CastleTV Multi-Audio ($quality • $langList)",
+                                                    streamUrl = CastleAudioProxy.masterUrl(hlsUrl, qNum),
+                                                    quality = quality,
+                                                    isHls = true
+                                                )
                                             )
-                                        )
+                                        }
+                                        val (bestQuality, bestUrl) = expanded.first()
+                                        for (track in audioTracks) {
+                                            servers.add(
+                                                StreamServer(
+                                                    serverName = "CastleTV $bestQuality • ${track.displayName}",
+                                                    streamUrl = CastleAudioProxy.muxUrl(bestUrl, track.pid),
+                                                    quality = bestQuality,
+                                                    isHls = true
+                                                )
+                                            )
+                                        }
+                                    } else {
+                                        for ((quality, hlsUrl) in expanded) {
+                                            servers.add(
+                                                StreamServer(
+                                                    serverName = "CastleTV Direct HLS ($quality)",
+                                                    streamUrl = hlsUrl,
+                                                    quality = quality,
+                                                    isHls = true,
+                                                    headers = mapOf("User-Agent" to "okhttp/4.9.3")
+                                                )
+                                            )
+                                        }
                                     }
                                 } else {
                                     servers.add(
