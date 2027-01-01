@@ -1,10 +1,10 @@
 [
     {
         "iconUrl": "https://anikototv.to/AnikotoTheme/assets/images/favicon.png",
-        "fileHash": "sha256-7a9dffe5de406679c382c252f69c7c16cb1b755b2ef7eb35914088e2725d9eab",
+        "fileHash": "sha256-1500c6671e5d765a47de2144c4607ccf19813a0f22eba74cf2b6df18d2a5806c",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 66292,
+        "fileSize": 66387,
         "status": 1,
         "language": "en",
         "authors": [
@@ -15,17 +15,17 @@
             "AnimeMovie",
             "OVA"
         ],
-        "version": 11,
+        "version": 12,
         "internalName": "AniKoto",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AniKoto.cs3",
         "name": "AniKoto"
     },
     {
         "iconUrl": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://animesuge.cz&size=64",
-        "fileHash": "sha256-f0c1cde6ebbc30d8ca9612173e4871226e09fe54226c4753769db1816de7c065",
+        "fileHash": "sha256-9561c31aea7d91c2cdedb4dd24110f1a90f9cb6ff9d55fa43059cc5197df52e2",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 61531,
+        "fileSize": 61602,
         "status": 1,
         "language": "en",
         "authors": [
@@ -36,17 +36,17 @@
             "AnimeMovie",
             "OVA"
         ],
-        "version": 11,
+        "version": 12,
         "internalName": "AnimeSuge",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimeSuge.cs3",
         "name": "AnimeSuge"
     },
     {
         "iconUrl": "https://play-lh.googleusercontent.com/G9s84Cm1TDnKDX2P8nipS_s60cuCnYtjBRRLespF8nivjXmbV9tF1fY37clZhXMLaA",
-        "fileHash": "sha256-a16eeeaab62abeba25eb0be5e189b769e319614ca3cb11b114ad9dd5a6cfc82b",
+        "fileHash": "sha256-e626a1985f688742a672bc29a4016c89901ff7618c96014480d980215f3d91d1",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 104306,
+        "fileSize": 104462,
         "status": 3,
         "language": "ta",
         "authors": [
@@ -58,7 +58,7 @@
             "TvSeries",
             "Documentary"
         ],
-        "version": 37,
+        "version": 38,
         "internalName": "BilibiliProvider",
         "description": "Bilibili TV - International streaming platform for anime, movies, and variety shows (bilibili.tv)",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/BilibiliProvider.cs3",
@@ -66,10 +66,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-205d9af18856f3732790452fe5d3f60c10c4a35175a076d5e604406bc663f183",
+        "fileHash": "sha256-96e4a3a26d33adac3e62f6972dd08a72d310cc84d4bec78ace910dc5d41314d6",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 88297,
+        "fileSize": 217621,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -79,18 +79,18 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 47,
+        "version": 54,
         "internalName": "CastleTvProvider",
-        "description": "Castle TV Movies and Series Provider (Play in VLC or MPV for multi-audio support)",
+        "description": "Castle TV Movies and Series Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/CastleTvProvider.cs3",
         "name": "CastleTvProvider"
     },
     {
         "iconUrl": "https://modapk.world/wp-content/uploads/2025/11/Et-90x90.png",
-        "fileHash": "sha256-e84c3506e21f4af3227f4a56d5c033f3dcb08be7436f3a6ce446b69081f89ca4",
+        "fileHash": "sha256-04e8050f74d26dc5655426a278d8e57ec927f960b6a9e4a6a71491ad9819329d",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 59963,
+        "fileSize": 60105,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -100,7 +100,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 36,
+        "version": 37,
         "internalName": "CineTvProvider",
         "description": "Clone of Cinema, Memesapp , FilmTV etc",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/CineTvProvider.cs3",
@@ -108,10 +108,10 @@
     },
     {
         "iconUrl": "https://cricfy.pro/wp-content/uploads/2024/11/cropped-cricfytv-2.png",
-        "fileHash": "sha256-add9c368a8c267368dc9618a4c055ec6faf0316d546071a55aac5aa5df74f91c",
+        "fileHash": "sha256-34b5168e5b06613d611271203781cb9335c9111e9f2e21ce077c4cc2a2537e78",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 117712,
+        "fileSize": 117798,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -120,7 +120,7 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 76,
+        "version": 78,
         "internalName": "CricifyProvider",
         "description": "Watch Live sports and TV channels",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/CricifyProvider.cs3",
@@ -128,10 +128,10 @@
     },
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=desi-serials.to&sz=64",
-        "fileHash": "sha256-faeeb2f7a8ebfa969a5e502acc54695d590a1b06554f59fc4cd4f5e7d9e4bb3a",
+        "fileHash": "sha256-4b42da2da36f79749d87fe03301a0698b758c3fb9191c851c82fe2e76e0d2b70",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 59363,
+        "fileSize": 59458,
         "status": 1,
         "language": "hi",
         "authors": [
@@ -140,7 +140,7 @@
         "tvTypes": [
             "TvSeries"
         ],
-        "version": 34,
+        "version": 35,
         "internalName": "DesiSerialsProvider",
         "description": "Desi Serials Tv Shows Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/DesiSerialsProvider.cs3",
@@ -148,11 +148,11 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-628b3a92208fd980bd7b52bbafeab6338a8561349470af21f8f57e8e3a346acb",
+        "fileHash": "sha256-406c70c985f1e30c36e8f7f15b2baedecda146ce6b30495bf3d75bbfdad4e573",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 98897,
-        "status": 0,
+        "fileSize": 98985,
+        "status": 1,
         "language": "ta",
         "authors": [
             "Yogesh"
@@ -161,7 +161,7 @@
             "TvSeries",
             "Movie"
         ],
-        "version": 38,
+        "version": 39,
         "internalName": "DoFlixProvider",
         "description": "DoFlix Provider for Movies and TV Series",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/DoFlixProvider.cs3",
@@ -169,10 +169,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-ab58232a69e841bb364aa4ceed0ed758ce9214d6eb0c3604f85a59adbee59b4b",
+        "fileHash": "sha256-b3f0fed5520f2037d956052b4ad80877418fcba69805f692f7bac96d5d7e73c9",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 40093,
+        "fileSize": 40185,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -181,7 +181,7 @@
         "tvTypes": [
             "Movie"
         ],
-        "version": 38,
+        "version": 39,
         "internalName": "EinthusanProvider",
         "description": "Indian Multi-language HD Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/EinthusanProvider.cs3",
@@ -189,10 +189,10 @@
     },
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=goldenaudiobook.com/&sz=64",
-        "fileHash": "sha256-8b5b8dddd9d8021502be5472aad549bae435f0f0fff3a848907d3fbf77f4deca",
+        "fileHash": "sha256-3c8ca495284cd6245ae4d5628f3885025b024ccf03dcfc484f9b6702568bb9fb",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 38034,
+        "fileSize": 38107,
         "status": 1,
         "language": "en",
         "authors": [
@@ -201,7 +201,7 @@
         "tvTypes": [
             "Others"
         ],
-        "version": 35,
+        "version": 36,
         "internalName": "GoldenAudiobook",
         "description": "Audiobooks - Use Picture in Picture or VLC as external player",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/GoldenAudiobook.cs3",
@@ -209,10 +209,10 @@
     },
     {
         "iconUrl": "https://images.dwncdn.net/images/t_app-icon-l/p/b0c9663c-0d61-4941-b12f-91c58c06189f/1137087733/hdo-box-logo",
-        "fileHash": "sha256-5fd88de0ae4db009283e9e3bc9b0fcd6b7c44b0b02c9bc9cdb927226c894b835",
+        "fileHash": "sha256-81f52bdef22afff3c1d25071215a67fb34cbf99ae7dc119b20f22fef14bb3010",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 48260,
+        "fileSize": 48351,
         "status": 0,
         "language": "ta",
         "authors": [
@@ -222,7 +222,7 @@
             "Movies",
             "TvSeries"
         ],
-        "version": 36,
+        "version": 37,
         "internalName": "HDOProvider",
         "description": "HDO provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/HDOProvider.cs3",
@@ -230,10 +230,10 @@
     },
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=rezka.ag&sz=64",
-        "fileHash": "sha256-c1ad6def8d014f6e679da5fd12bcc1414b658bf3b6d9e80a6aa05b65259e30d8",
+        "fileHash": "sha256-def6eae3a11f67019be7c49e18c98fe1844ec3b91ca264e14d3d07cffb4bd118",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 66953,
+        "fileSize": 67026,
         "status": 1,
         "language": "ru",
         "authors": [
@@ -245,17 +245,17 @@
             "TvSeries",
             "Movie"
         ],
-        "version": 38,
+        "version": 39,
         "internalName": "HDrezkaProvider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/HDrezkaProvider.cs3",
         "name": "HDrezkaProvider"
     },
     {
         "iconUrl": "https://librivox.org/wp-content/themes/librivox/images/librivox-logo.png",
-        "fileHash": "sha256-d7336d8fb29299e789195d966983b732848c5e8e9f7485adfb63007cfa2adee3",
+        "fileHash": "sha256-cd0df9464fb9bc0dc442020aa26b88d850db1d543afd0f0aa8e8b8d69a2c81dc",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 36138,
+        "fileSize": 36253,
         "status": 1,
         "language": "en",
         "authors": [
@@ -264,7 +264,7 @@
         "tvTypes": [
             "Others"
         ],
-        "version": 35,
+        "version": 36,
         "internalName": "LibriVoxAudiobook",
         "description": "Audiobooks in public domain",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/LibriVoxAudiobook.cs3",
@@ -272,10 +272,10 @@
     },
     {
         "iconUrl": "https://play-lh.googleusercontent.com/V4t4JeQV2Cu9u72hKuqOW5c0IfwcZuuVS1d9PF2uJsW3rlIq-aOMTrT5bABVGaAFTcM=w480-h960-rw",
-        "fileHash": "sha256-1739a3f2f7b289eb51f73602feb9ac739545c6b5146c718258cb48ef0bcd7da7",
+        "fileHash": "sha256-3d00c56ac2199725fe8b23d1f68d985a8b995c35de9d2602eb542d6f43645066",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 65790,
+        "fileSize": 65759,
         "status": 1,
         "language": "en",
         "authors": [
@@ -284,7 +284,7 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 20,
+        "version": 22,
         "internalName": "M3UPlaylistPlayerProvider",
         "description": "Add your own m3u playlists",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/M3UPlaylistPlayerProvider.cs3",
@@ -292,10 +292,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-8b58595ba27f1e274a3f78181f6c425267e2ec09212fa8674b133a006fa48d03",
+        "fileHash": "sha256-b0ffa3d62aa06950f0041009da2d848cdfcf990ea8d4b58dcb3f06d19bf8a6e5",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 118715,
+        "fileSize": 118796,
         "status": 1,
         "language": "bn",
         "authors": [
@@ -307,7 +307,7 @@
             "AnimeMovie",
             "AsianDrama"
         ],
-        "version": 36,
+        "version": 37,
         "internalName": "MLSBDProvider",
         "description": "The largest movie link store in Bangladesh",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MLSBDProvider.cs3",
@@ -315,10 +315,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-aa8e3d1f09ce9988419d3bfacae3fa9d919cc28bc89779ffcc3248eed1a1b0fc",
+        "fileHash": "sha256-cc30ee142c0af0e0d1ef145eff51170240c81be8efadd5cb52ca20ee313e6995",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 94649,
+        "fileSize": 96452,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -328,7 +328,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 53,
+        "version": 58,
         "internalName": "MovieBoxProvider",
         "description": "Multi Language Movies and Series Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MovieBoxProvider.cs3",
@@ -336,10 +336,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-8d4c0da9b9e8aed485f42fc80921db720a04016327cfd464cae58f7ce4e4c97a",
+        "fileHash": "sha256-e374568abfd71a39a0ca8603997aae34fd07389d9fd7d07755e5f8a58d683a25",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 92240,
+        "fileSize": 94002,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -349,7 +349,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 55,
+        "version": 60,
         "internalName": "MovieBoxProviderIN",
         "description": "Multi Language Movies and Series Provider (Local homepage based on region)",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MovieBoxProviderIN.cs3",
@@ -357,10 +357,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-b1d4282e512fa61783c79aa1dfeb527ef8009099d28f31fa9c019a507e767708",
+        "fileHash": "sha256-8ae9037f338b933dff78b07368f5ae71f5f055f0eab27af491395b8658eacf29",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 57989,
+        "fileSize": 64843,
         "status": 1,
         "language": "bn",
         "authors": [
@@ -372,7 +372,7 @@
             "AnimeMovie",
             "AsianDrama"
         ],
-        "version": 26,
+        "version": 30,
         "internalName": "MovieLinkBDProvider",
         "description": "MovieLinkBD - Largest Movie Download Site in Bangladesh",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MovieLinkBDProvider.cs3",
@@ -380,10 +380,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-183be86149d36717cf2c540e29737870fa1af3f9d23c3282d9399750f9a81a54",
+        "fileHash": "sha256-2a02972756ac6a0e6ef404daaf452799bf36147770ad9c93eda3a0df9bb941af",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 40156,
+        "fileSize": 40232,
         "status": 1,
         "language": "te",
         "authors": [
@@ -392,7 +392,7 @@
         "tvTypes": [
             "Movie"
         ],
-        "version": 33,
+        "version": 34,
         "internalName": "MoviezwapProvider",
         "description": "Telugu Movies Provider - Moviezwap",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MoviezwapProvider.cs3",
@@ -400,30 +400,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-18860301358cf5ae42c3bf21a4f3a6bc2da0cf5aec9c7aca6d1389be7147f9f4",
+        "fileHash": "sha256-6dc6800c290f1fe66ddfb3a67baaea18cf825b7334b431ff323172762d8b1ee5",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 118827,
-        "status": 0,
-        "language": "ta",
-        "authors": [
-            "Yogesh"
-        ],
-        "tvTypes": [
-            "Live"
-        ],
-        "version": 47,
-        "internalName": "PlayZTVProvider",
-        "description": "Watch Live TV channels & sports via PlayZTV",
-        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/PlayZTVProvider.cs3",
-        "name": "PlayZTVProvider"
-    },
-    {
-        "iconUrl": "https://cdn.mytuner.mobi/static/ctr/icons/App_192x192/in.png",
-        "fileHash": "sha256-77a2b26462a48090b136af9b8a02ced6bc281ae761664294d45913170aafc3aa",
-        "apiVersion": 1,
-        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 36277,
+        "fileSize": 121435,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -432,7 +412,27 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 34,
+        "version": 53,
+        "internalName": "PlayZTVProvider",
+        "description": "Watch Live TV channels & sports via PlayZTV",
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/PlayZTVProvider.cs3",
+        "name": "PlayZTVProvider"
+    },
+    {
+        "iconUrl": "https://cdn.mytuner.mobi/static/ctr/icons/App_192x192/in.png",
+        "fileHash": "sha256-832326da46898abd67574ea81c93d8027219ec7ee662f7818e10104e8b90f2d1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "fileSize": 36367,
+        "status": 1,
+        "language": "ta",
+        "authors": [
+            "Yogesh"
+        ],
+        "tvTypes": [
+            "Live"
+        ],
+        "version": 35,
         "internalName": "RadioIndiaProvider",
         "description": "Radio India Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/RadioIndiaProvider.cs3",
@@ -440,10 +440,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-63671bef36f00d8855fbc814b73c99880cbf260a3ccccae81860fea218ba7f35",
+        "fileHash": "sha256-82bdc5f09a151b0f11ed52dbf708e6d74a557672c258269e4b906c474da997fc",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 111273,
+        "fileSize": 111339,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -456,7 +456,7 @@
             "AnimeMovie",
             "AsianDrama"
         ],
-        "version": 53,
+        "version": 54,
         "internalName": "Rtally",
         "description": "Movie and TV Series provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Rtally.cs3",
@@ -464,10 +464,10 @@
     },
     {
         "iconUrl": "https://sportzxlive.com/wp-content/uploads/2026/04/cropped-logo-1-2048x1611-1-1024x806.png",
-        "fileHash": "sha256-4a060ff6e5a177c37b5e38bc11c32c9d63ee172003485dc5115c28ce89fecfd3",
+        "fileHash": "sha256-dd05bbab8e7db921062db9c8c8543a3fbbf2b4a999ee46efc47c4536dfd97675",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 123765,
+        "fileSize": 125055,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -476,7 +476,7 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 31,
+        "version": 36,
         "internalName": "SportzxProvider",
         "description": "Watch Live Sports Events via SportzX",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/SportzxProvider.cs3",
@@ -484,10 +484,10 @@
     },
     {
         "iconUrl": "https://play-lh.googleusercontent.com/7geBQBtW_yN70BU81Oi2SoZvYsj5VoYrI4FmUNdqWQlchtExJb7XE_1BQysGzgJ6mBU",
-        "fileHash": "sha256-6f3a0ea5f3530368577fc48a1387141ce24def231dd629491bfd5cdb6f2967ea",
+        "fileHash": "sha256-7a7dfd5bd909fd364dc85c788d079efb0c7782414941533c6953bbb453b8bfbc",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 65038,
+        "fileSize": 65096,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -498,7 +498,7 @@
             "TvSeries",
             "Anime"
         ],
-        "version": 35,
+        "version": 36,
         "internalName": "StreamFlixProvider",
         "description": "StreamFlix Multi Language Movies and Series Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/StreamFlixProvider.cs3",
@@ -506,10 +506,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-365f611b999fabe344f7e4d664b8b6fa470502bf4ee5acd5bddf193374372535",
+        "fileHash": "sha256-638faa0194b2a4710e17da10389372bc675b6024f6932a44be630cb05d0bd437",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 53266,
+        "fileSize": 53392,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -518,7 +518,7 @@
         "tvTypes": [
             "TvSeries"
         ],
-        "version": 41,
+        "version": 42,
         "internalName": "TamilDhoolProvider",
         "description": "Tamil Tv Serial/Shows Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/TamilDhoolProvider.cs3",
@@ -526,10 +526,10 @@
     },
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=tamilian.io&sz=64",
-        "fileHash": "sha256-19f66faf159c9854abb5ca23429b9ecd5dc8a4ae3193cae701297149b0b64651",
+        "fileHash": "sha256-aae271dbf79cfe318732258fc39e140c628d9cb5155ffe0bb81408ee776c2b57",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 38224,
+        "fileSize": 38314,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -538,7 +538,7 @@
         "tvTypes": [
             "Movies"
         ],
-        "version": 33,
+        "version": 34,
         "internalName": "Tamilian",
         "description": "Movies (Tamil)",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Tamilian.cs3",
@@ -546,10 +546,10 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "fileHash": "sha256-6481080a23572c4a22cbf70fdf7ae146f158d97ad235c5311a10e82d04545b2c",
+        "fileHash": "sha256-d97ee57aa2ed0ea87de91e41f1a332beedcfdd6dc9d9614daff61ba1ea635ae1",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 35387,
+        "fileSize": 35499,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -558,7 +558,7 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 41,
+        "version": 42,
         "internalName": "TamilUltraProvider",
         "description": "Indian Live TV Provider",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/TamilUltraProvider.cs3",
@@ -566,10 +566,10 @@
     },
     {
         "iconUrl": "https://editorialge.com/wp-content/uploads/2023/07/Watch32..jpg",
-        "fileHash": "sha256-1b628e071356dc2b1dbcf36deb4beb0681ef1d3089bf7e751a5a2a4aae1842cd",
+        "fileHash": "sha256-c35a0757715ff84e4687013edbdc19960ad94168d5fa3ba795974cd8c9a527d4",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 48158,
+        "fileSize": 48275,
         "status": 1,
         "language": "en",
         "authors": [
@@ -579,7 +579,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 36,
+        "version": 37,
         "internalName": "Watch32",
         "description": "Watch32 is a Free Movies streaming site with over 10000 movies and TV-Series.",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Watch32.cs3",
@@ -587,11 +587,11 @@
     },
     {
         "iconUrl": "https://play-lh.googleusercontent.com/zVq_wAus2snoO-ggyI6IomlsCzfybAozQOGYpBrv71r1--rOYOYWsr_N7DWwVp9t7ro=s248-rw",
-        "fileHash": "sha256-378437af9441cf14f4d82647501eb0339acaf069ff26f3e84b780db96aa6fb09",
+        "fileHash": "sha256-ed50cd693857fe5c21bf7c1024c67ada7c4aa6a4ad260087f68bd36e20483e7c",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 63288,
-        "status": 0,
+        "fileSize": 63371,
+        "status": 1,
         "language": "ta",
         "authors": [
             "Yogesh"
@@ -601,7 +601,7 @@
             "Movie",
             "Anime"
         ],
-        "version": 36,
+        "version": 37,
         "internalName": "XonProvider",
         "description": "Xon Provider for Anime and Cartoons - Tamil, Hindi, Telugu, English, Japanese",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/XonProvider.cs3",
@@ -609,9 +609,9 @@
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 115,
+        "version": 119,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 92652,
+        "fileSize": 795709,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -625,14 +625,14 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Netmirror.cs3",
         "internalName": "Netmirror",
         "status": 1,
-        "fileHash": "sha256-cd1d9cdf380b6bfd024e3057922cf5b1334592e48c2ff1c3b435c9ea417162a0",
-        "description": "Netflix, PrimeVideo, Disney+ Hotstar Contents in Multiple Languages"
+        "fileHash": "sha256-e63104eaec32cf14ad1888f5164c0817709c940a4c48b761d42989448f60ef56",
+        "description": "Netflix, Prime Video, Disney+ & more"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 33,
+        "version": 36,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 38129,
+        "fileSize": 248340,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -646,14 +646,14 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Bollyflix.cs3",
         "internalName": "Bollyflix",
         "status": 1,
-        "fileHash": "sha256-507b486b195b98903b0cec0fca811c27fdff6cf200f6f94a662c64dd8abe0e59",
+        "fileHash": "sha256-475b8b9d7e4e86bd93fac295b3b7f6fa7c6e0b10f663f94c884ff5836972032a",
         "description": "Movies and Series upto 4K"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 82,
+        "version": 96,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 41565,
+        "fileSize": 332621,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -667,14 +667,14 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/VegaMovies.cs3",
         "internalName": "VegaMovies",
         "status": 1,
-        "fileHash": "sha256-b78635ef4f2f66c134184552fe5e4956cc02ec1c5ce6d6811cccfd3747367883",
-        "description": "Includes LuxMovies, Rogmovies"
+        "fileHash": "sha256-bbf2e5a26ac9e9bb55091d2f7a5f3d3f70ddd973bb3d11831818e7e3b380d292",
+        "description": "Includes Rogmovies, GokuHD"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 57,
+        "version": 70,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 116844,
+        "fileSize": 319943,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -688,13 +688,13 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/HDhub4u.cs3",
         "internalName": "HDhub4u",
         "status": 1,
-        "fileHash": "sha256-a36fb83d1ca7e39e2a737fe8464e420b35a1ea6c4238484b304b46c2fd2be768"
+        "fileHash": "sha256-49e734d08f6b36ff727b1716ae2cae614b5b4f56c1e0d0e27f46de1c4e7d2a06"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 45,
+        "version": 58,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 88261,
+        "fileSize": 302339,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -708,14 +708,14 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/UHDmoviesProvider.cs3",
         "internalName": "UHDmoviesProvider",
         "status": 1,
-        "fileHash": "sha256-f99f3726315259491cfbda735ac248945d512d7f764d74483703fabfef92dd17",
+        "fileHash": "sha256-17ef38ed62355e81c3c4921b73584a779e5e62ea6378a7fbc0c1007f5fcc9581",
         "description": "Indian Multi-language 4K Provider"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 19,
+        "version": 23,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 72190,
+        "fileSize": 224342,
         "apiVersion": 1,
         "tvTypes": [
             "Movie",
@@ -729,14 +729,14 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Desicinemas.cs3",
         "internalName": "Desicinemas",
         "status": 1,
-        "fileHash": "sha256-a7c74fb740e4cff5088332aa61077cebfd00e1efd9239d68610274e10cc9c1b2",
+        "fileHash": "sha256-c81bf13bd295be367b914727aca57b7fc1bbbf7cb776e5d45be6bf8e3911836d",
         "description": "Contains BollyZone"
     },
     {
         "iconUrl": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer/master/assets/logos/cinematic_gold_logo_1787579512053.jpg",
-        "version": 5,
+        "version": 6,
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
-        "fileSize": 52463,
+        "fileSize": 196363,
         "apiVersion": 1,
         "tvTypes": [
             "LiveStream"
@@ -749,21 +749,21 @@
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/PublicSportsIPTV.cs3",
         "internalName": "PublicSportsIPTV",
         "status": 1,
-        "fileHash": "sha256-95c4f1c3b6c1097368435a35bae6fb95c353314a604cf235b501cdf90093a8ef",
+        "fileHash": "sha256-cb449b1020993c8c7c99e655a3ac5a846fb14d63aef4a3dd10f50dcedf2f1296",
         "description": "Sports Live Streams (FanCode)"
     },
     {
         "name": "AnimeWorldIndia",
         "internalName": "AnimeWorldIndia",
-        "version": 13,
+        "version": 17,
         "description": "Anime World India - Hindi, Tamil, Telugu Anime & Cartoons with multi-audio",
         "authors": [
             "raghav"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimeWorldIndia.cs3",
-        "fileHash": "sha256-bfdfefe697519832fbdcf8b691906093f85904b07477d853b615c18f63a5a1f1",
-        "fileSize": 69392,
+        "fileHash": "sha256-40bd4cd77f18c7ea76a82145d1a72d35f5d57041e58166bcac95d72d511bb869",
+        "fileSize": 70650,
         "status": 1,
         "types": [
             "Movie",
@@ -774,15 +774,15 @@
     {
         "name": "EliteStreams",
         "internalName": "EliteStreams",
-        "version": 11,
+        "version": 15,
         "description": "Live sports and TV channels from JioTV+, Jio Hotstar, Sony LIV and FanCode",
         "authors": [
             "KSHITIJ8473"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/EliteStreams.cs3",
-        "fileHash": "sha256-4bb4e48f62a52f108ad3e82e30be576b540411afe3f816ade460f40a8cc3ae66",
-        "fileSize": 62338,
+        "fileHash": "sha256-45fbab190e1c86a44555e27a7aedc260c7cf22bff21316511e33d1b1fc2e8bdc",
+        "fileSize": 63571,
         "status": 1,
         "types": [
             "Movie",
@@ -793,15 +793,15 @@
     {
         "name": "AllOtt",
         "internalName": "AllOtt",
-        "version": 11,
-        "description": "AllOtt - Netflix, Hotstar, Disney+ & Prime Video in ONE install (Tamil, English, Hindi & more)",
+        "version": 33,
+        "description": "AllOtt - Netflix, Hotstar, Disney+, Prime Video, SonyLIV, Crunchyroll & MX Player in ONE install (Server 1 + multi-audio playback)",
         "authors": [
             "AllForU"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AllOtt.cs3",
-        "fileHash": "sha256-c01c6e7898a12eaf67252c1131085186cc98295a44f3c204ce23192e2e9b19a6",
-        "fileSize": 156690,
+        "fileHash": "sha256-ae856108824d34e1307d6211bfe2b43492cb6a9b7eb13477188d34f079401937",
+        "fileSize": 104592,
         "status": 1,
         "types": [
             "Movie",
@@ -819,8 +819,8 @@
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/JioTV.cs3",
-        "fileHash": "sha256-c33f65a6a0d52068bae34e9ca4d52ce625df3279eacea0bbb7daf9d15bc2944e",
-        "fileSize": 108511,
+        "fileHash": "sha256-fec086459e41a69ba161c08d227bf7d370f113f64d30ccf3e21ef2eecde65874",
+        "fileSize": 108535,
         "status": 1,
         "types": [
             "Movie",
@@ -831,15 +831,15 @@
     {
         "name": "NoirX",
         "internalName": "NoirX",
-        "version": 12,
+        "version": 15,
         "description": "NoirX - Movies & TV shows in HD (multi-language, multi-quality, subtitles)",
         "authors": [
             "AllForU"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/NoirX.cs3",
-        "fileHash": "sha256-802c71ff883f025ce1bc02fc09b1f6adee2db66d80267924299bf65d9fd87b39",
-        "fileSize": 77428,
+        "fileHash": "sha256-ee58b460cb114e366dc2e331ccc6923ef3bae3284ca21829a3d80ad007d45583",
+        "fileSize": 80744,
         "status": 1,
         "types": [
             "Movie",
@@ -850,15 +850,15 @@
     {
         "name": "Moviesmod",
         "internalName": "Moviesmod",
-        "version": 33,
-        "description": "Includes Topmovies",
+        "version": 47,
+        "description": "Includes TopMovies",
         "authors": [
             "megix"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Moviesmod.cs3",
-        "fileHash": "sha256-9433fd970480a53f52f3ec4b49d3213c7bda5a26b109dc80ef82cd2ec13a37a7",
-        "fileSize": 44518,
+        "fileHash": "sha256-a1ca26558869d967bef6f67b55c972eb51f98d2a7db1d82f59e293f3b2f9f0c1",
+        "fileSize": 320035,
         "status": 1,
         "types": [
             "Movie",
@@ -888,16 +888,16 @@
     {
         "name": "FourKHDHub (4K Ultra HD)",
         "internalName": "FourKHDHub",
-        "version": 41,
-        "description": "4K Ultra HD & 2160p HDR Bollywood and Hollywood cinema from HDhub4u team",
+        "version": 54,
+        "description": "4K Movies Extension by HDHUB4U",
         "authors": [
             "Yogesh",
             "Phisher98"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/FourKHDHub.cs3",
-        "fileHash": "sha256-2a74b05dff6bc726c4c940db46613a4a3c0eb75e2f408c1f717f6a9aaf910ce6",
-        "fileSize": 100180,
+        "fileHash": "sha256-cbb4610a2fe0cdb2b48352c631ccdcfe59d25604130556503c35b62caa6e4b03",
+        "fileSize": 304254,
         "status": 1,
         "tvTypes": [
             "Movie",
@@ -910,16 +910,16 @@
     {
         "name": "MoviesDrive (Fast Cloud Streams)",
         "internalName": "MoviesDrive",
-        "version": 33,
-        "description": "High-speed GDFlix cloud streaming for Hindi Dual Audio and Bollywood releases",
+        "version": 46,
+        "description": "High Quality Movies and TV Shows",
         "authors": [
             "Yogesh",
             "megix"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MoviesDrive.cs3",
-        "fileHash": "sha256-52758210caa1cf0a6dc929d0f73fec5919e0ab66e5eddf6386ed30f7c771980a",
-        "fileSize": 47290,
+        "fileHash": "sha256-8b6004db14d3b17cf00fe784a69b914f7ead82ba1b1d62b4d79557cf57857e1b",
+        "fileSize": 309332,
         "status": 1,
         "tvTypes": [
             "TvSeries",
@@ -934,16 +934,16 @@
     {
         "name": "QuickIPTV (Live Sports & TV Backup)",
         "internalName": "QuickIPTV",
-        "version": 8,
-        "description": "Backup Live Sports, Sony channels, and Indian TV channels during peak traffic",
+        "version": 9,
+        "description": "Includes PirateIPTV,Sports IPTV,Japanese IPTV,Sony IPTV",
         "authors": [
             "Yogesh",
             "Phisher98"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/QuickIPTV.cs3",
-        "fileHash": "sha256-487fff7f5a4d853b2c6f6bab7bdd48bc59aa2886b05a5805e3f47d7ee44f8bc5",
-        "fileSize": 52169,
+        "fileHash": "sha256-1470f45e0adea2d9f61d9877f0094e14cf0c6201cf5a060c8994dcf6f3535b5b",
+        "fileSize": 195549,
         "status": 1,
         "tvTypes": [
             "Live"
@@ -955,16 +955,16 @@
     {
         "name": "Toonstream (Hindi Cartoons & Anime)",
         "internalName": "Toonstream",
-        "version": 12,
-        "description": "Classic and modern cartoons (Doraemon, Shinchan, Ben 10, Marvel) in Hindi, Tamil & Telugu",
+        "version": 16,
+        "description": "ToonStream Multi Language",
         "authors": [
             "Yogesh",
             "Phisher98"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Toonstream.cs3",
-        "fileHash": "sha256-f275a140ff7f4c5fba3d4679779abf576844472e3282466153c46a7edf0d1973",
-        "fileSize": 86763,
+        "fileHash": "sha256-015e4d597456dccb543f9b066590b061c88b47db174228363556dbbe4ef10b4f",
+        "fileSize": 233839,
         "status": 1,
         "tvTypes": [
             "AnimeMovie",
@@ -980,16 +980,16 @@
     {
         "name": "AnimeDekho (Hindi Dubbed Anime)",
         "internalName": "AnimeDekhoProvider",
-        "version": 73,
-        "description": "AnimeDekho, HindiSubAnime & OnePace - Anime dubbed in Hindi, Tamil & Telugu",
+        "version": 82,
+        "description": "Includes AnimeDekho,OnePace(DUB,SUB) and HindiSubAnime",
         "authors": [
             "Yogesh",
             "Phisher98"
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimeDekhoProvider.cs3",
-        "fileHash": "sha256-c1d2c8ae91b1877f16d02cf5fa570429e550c7d1d29516a528b0dd369b27e8f4",
-        "fileSize": 157011,
+        "fileHash": "sha256-9212caa4e5ab512ccb0e73ff520e4eaf350a4cc0142d71210bfb605dccdaa2d1",
+        "fileSize": 403347,
         "status": 1,
         "tvTypes": [
             "AnimeMovie",
@@ -1003,8 +1003,8 @@
     {
         "name": "AnimePahe (Fast Sub & Dub)",
         "internalName": "AnimePahe",
-        "version": 55,
-        "description": "The #1 fastest anime scraper (SUB/DUB) powered by direct kwik CDN servers",
+        "version": 66,
+        "description": "Animes (SUB/DUB)",
         "authors": [
             "Yogesh",
             "Cloudburst",
@@ -1012,8 +1012,8 @@
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AnimePahe.cs3",
-        "fileHash": "sha256-d9fd455a2c90554bda04f2d3b8226b80db1f70c9d41bc3c07abe4aaf994af04f",
-        "fileSize": 200602,
+        "fileHash": "sha256-544af513004c89f3d3f2819ff8ed1329db9e1d77f381cb63c71a939e26abb046",
+        "fileSize": 365107,
         "status": 1,
         "tvTypes": [
             "AnimeMovie",
@@ -1027,8 +1027,8 @@
     {
         "name": "StreamPlay (Multi-API Hollywood & Shows)",
         "internalName": "StreamPlay",
-        "version": 709,
-        "description": "#1 best extension based on MultiAPI aggregating 10+ streaming servers",
+        "version": 786,
+        "description": "#1 best extension based on MultiAPI",
         "authors": [
             "Yogesh",
             "Phisher98",
@@ -1036,8 +1036,8 @@
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/StreamPlay.cs3",
-        "fileHash": "sha256-b4ad26b1d2f18cd30450e4dd75242dd8bfcaf475e30dcca4924613abe9f5397e",
-        "fileSize": 2181036,
+        "fileHash": "sha256-22754f7b748b4740f1a2a6eb42a735fa0c7361ec80ee9ceeb8a581ab75d3449b",
+        "fileSize": 2719090,
         "status": 1,
         "tvTypes": [
             "AsianDrama",
@@ -1055,7 +1055,7 @@
         "name": "SmartTube (4K YouTube & Kids)",
         "internalName": "SmartTube",
         "version": 13,
-        "description": "High-Resolution YouTube streaming with official NewPipe Extractor (4K, 1440p, 1080p, 60fps)",
+        "description": "SmartTube - YouTube for CloudStream (trending, channels, playlists, videos)",
         "authors": [
             "Yogesh",
             "AllForU",
@@ -1063,8 +1063,8 @@
         ],
         "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
         "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/SmartTube.cs3",
-        "fileHash": "sha256-ab40e5bb3682b2b748942038d96043a05f4070307e6d189620a0d982ce95d289",
-        "fileSize": 46341,
+        "fileHash": "sha256-d8ccb5f4702347214ed09c01b920ad2ce9d17fbf6053b3aaa5918205fc7b8842",
+        "fileSize": 46373,
         "status": 1,
         "tvTypes": [
             "Movie",
@@ -1075,5 +1075,237 @@
         "language": "en",
         "iconUrl": "https://raw.githubusercontent.com/RVRBEAST76/allforu-repo/main/smarttube.png",
         "apiVersion": 1
+    },
+    {
+        "name": "SKTechProvider",
+        "internalName": "SKTechProvider",
+        "version": 65,
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/SKTechProvider.cs3",
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "fileSize": 125972,
+        "fileHash": "sha256-d586a4c914d1f85eea1faa9e3f5c7ba78588413065af1820c7f24640ae1630ea",
+        "iconUrl": "https://sktechtv.org/wp-content/uploads/2026/05/sktechtv.webp",
+        "apiVersion": 1,
+        "status": 1,
+        "language": "ta",
+        "authors": [
+            "Yogesh"
+        ],
+        "tvTypes": [
+            "Live"
+        ],
+        "description": "Watch Live sports and TV channels via SK Tech"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/9kMovies.cs3",
+        "status": 1,
+        "version": 15,
+        "name": "9kMovies",
+        "internalName": "9kMovies",
+        "authors": [
+            "Redowan"
+        ],
+        "description": "9kMovies (Info & Org) - Bollywood, Dual Audio & South Indian Movies",
+        "fileSize": 58482,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "hi",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://9kmovies.info/wp-content/uploads/2025/12/cropped-9kmovies-logo-150x150.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-891daf585f24ca9691f09121025271d5939c59b90f557be79a6ba9448fffaf95"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/SouthFreak.cs3",
+        "status": 1,
+        "version": 1,
+        "name": "SouthFreak",
+        "internalName": "SouthFreak",
+        "authors": [
+            "Redowan"
+        ],
+        "description": "SouthFreak movies and web series in Hindi, Bengali, Tamil, Telugu, Malayalam and Kannada",
+        "fileSize": 24072,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "hi",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://southfreak.app/wp-content/uploads/2018/11/7.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-2732e450d1b9d3a16e54d3fbf6b82e6415c458cf7ba01c0d3a6db36a795b52d1"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/MoviPK.cs3",
+        "status": 1,
+        "version": 5,
+        "name": "MoviPK",
+        "internalName": "MoviPK",
+        "authors": [
+            "MoviPK,Redowan"
+        ],
+        "description": "Watch & Download Bollywood, Hollywood Hindi Dubbed, South Indian, and Web Series",
+        "fileSize": 26340,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "en",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.movi.pk/wp-content/uploads/2024/12/favicon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-8c4e0f622e6b6a4739f0c2b7f7cfb631356b7e29d0e92ef37bdf43210e68347b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/BanglaPlex.cs3",
+        "status": 1,
+        "version": 12,
+        "name": "BanglaPlex",
+        "internalName": "BanglaPlex",
+        "authors": [
+            "Redowan"
+        ],
+        "description": "BanglaPlex",
+        "fileSize": 199436,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "bn",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://banglaplex.one/uploads/system_logo/favicon_61916a9838d38.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-28451ec8d37e594c4718ab3de3281ea626e8a6227b84eb222b058a0314b514c2"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Eclipsia.cs3",
+        "status": 1,
+        "version": 30,
+        "name": "Eclipsia (34+ Movie & TV Scrapers)",
+        "internalName": "Eclipsia",
+        "authors": [
+            "Eclipsia"
+        ],
+        "description": "Curated collection of Providers",
+        "fileSize": 1171669,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "en",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://cs.eclipsia.dpdns.org/icons/eclipsia.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-648c414385709d586d29f28fcc939e99154a67dc3527b27acfb2fa3e2d78140b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/EclipsiaAnime.cs3",
+        "status": 1,
+        "version": 23,
+        "name": "EclipsiaAnime (13+ Anime Scrapers)",
+        "internalName": "EclipsiaAnime",
+        "authors": [
+            "Eclipsia"
+        ],
+        "description": "AniList & Kitsu Catalog with Anime Providers",
+        "fileSize": 1131160,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "en",
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "OVA"
+        ],
+        "iconUrl": "https://cs.eclipsia.dpdns.org/icons/eclipsia.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-b1e240a21ee730e4c0f11bd0fd23350ebc896943cb82b3befcc29fac4d39f36b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/LiveSports.cs3",
+        "status": 1,
+        "version": 10,
+        "name": "LiveSports (Eclipsia Sports Backup)",
+        "internalName": "LiveSports",
+        "authors": [
+            "Eclipsia"
+        ],
+        "description": "Live Sports Events",
+        "fileSize": 3002517,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "en",
+        "tvTypes": [
+            "Live"
+        ],
+        "iconUrl": "https://cs.eclipsia.dpdns.org/icons/livesports.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-84613c7567bbab691833234e98962ec678ac6b3f25c12d05b6381f827fc34a7b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/AniVortex.cs3",
+        "status": 1,
+        "version": 7,
+        "name": "AniVortex (Multi-Audio Anime & Shows)",
+        "internalName": "AniVortex",
+        "authors": [
+            "senkuboy0-cyber"
+        ],
+        "description": "AniVortex — Anime, Movies & TV Series streaming (all languages, subtitles)",
+        "fileSize": 69934,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "hi",
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "Anime",
+            "AnimeMovie"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/senkuboy0-cyber/FlixVerse/refs/heads/main/AniVortex/icon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-b123fbf0f292e1320727578d1993ac5bd3b2c0534529431abd19a9f8a402dc23"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/PvrPlay.cs3",
+        "status": 1,
+        "version": 7,
+        "name": "PvrPlay (Multi-Audio Movies & Series)",
+        "internalName": "PvrPlay",
+        "authors": [
+            "senkuboy0-cyber"
+        ],
+        "description": "PvrPlay movies and web series with multi audio servers (Hindi, Bengali, Tamil, Telugu, English and more), subtitles and TMDB artwork",
+        "fileSize": 76901,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "hi",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/senkuboy0-cyber/FlixVerse/refs/heads/main/PvrPlay/icon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-1b0bb083bd27d6f5e0a48998b1da1a88d878497790863aa8e9aade3279bcea47"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/shahrukh-hack/yogesh-streamer-plugins/builds/Movies4u.cs3",
+        "status": 1,
+        "version": 8,
+        "name": "Movies4u (Dual-Audio HD Backup)",
+        "internalName": "Movies4u",
+        "authors": [
+            "senkuboy0-cyber"
+        ],
+        "description": "Movies4u Movies and Series (all qualities, TMDB artwork + episode info)",
+        "fileSize": 186349,
+        "repositoryUrl": "https://github.com/shahrukh-hack/yogesh-streamer-plugins",
+        "language": "hi",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://raw.githubusercontent.com/senkuboy0-cyber/FlixVerse/refs/heads/main/Movies4u/icon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-bb5e182e033c0b69b7d78896d88b2d70a981cb2266ed0d8d7e9a25f7d2cd460d"
     }
 ]

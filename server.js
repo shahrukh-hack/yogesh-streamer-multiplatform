@@ -1766,22 +1766,27 @@ function unpackDeanEdwards(packed) {
 
 // ============================================================================
 // 🏰 NATIVE IN-HOUSE CASTLE CINEMA & WEB SERIES SCRAPER (Zero CNCVerse Dependency)
-// Direct AES-128-CBC client for api.hlowb.com (Catalog, Search, Meta, Multi-Season, HLS)
+// Direct AES-128-CBC client for api.hlowb.com (Device Registration + v2.0.7 + Full HLS)
 // ============================================================================
 const CASTLE_API_BASE = 'https://api.hlowb.com';
 const CASTLE_KEY_SUFFIX = 'T!BgJB';
 const CASTLE_APK_SIGN = 'ED0955EB04E67A1D9F3305B95454FED485261475';
+const CASTLE_REPORT_KEY = 'hecQmcWkufMbEsBf';
 
 let cachedCastleAesKey = null;
 let lastCastleKeyFetch = 0;
+let cachedCastleDeviceId = crypto.randomUUID();
+let cachedCastleGuid = null;
+let lastCastleGuidFetch = 0;
 let cachedCastleCatalog = null;
 let lastCastleCatalogFetch = 0;
 
-function castleHttpRequest(method, apiPath, bodyStr = null, timeoutMs = 12000) {
+function castleHttpRequest(method, apiPath, bodyStr = null, timeoutMs = 12000, extraHeaders = null) {
     return new Promise((resolve, reject) => {
         const headers = {
             'User-Agent': 'okhttp/4.9.3',
-            'Accept': 'application/json'
+            'Accept': 'application/json',
+            ...(extraHeaders || {})
         };
         if (bodyStr) {
             headers['Content-Type'] = 'application/json; charset=utf-8';
@@ -1800,6 +1805,25 @@ function castleHttpRequest(method, apiPath, bodyStr = null, timeoutMs = 12000) {
         if (bodyStr) req.write(bodyStr);
         req.end();
     });
+}
+
+function buildCastleDeviceHeaders(guid) {
+    return {
+        'version': '2.1.5',
+        'versionCode': '166',
+        'clientType': '1',
+        'deviceId': cachedCastleDeviceId,
+        'guid': guid,
+        'channel': 'IndiaA',
+        'timestamp': String(Date.now()),
+        'nonce': crypto.randomUUID().replace(/-/g, '')
+    };
+}
+
+function encryptCastleReport(jsonStr) {
+    const key = Buffer.from(CASTLE_REPORT_KEY, 'utf8');
+    const cipher = crypto.createCipheriv('aes-128-cbc', key, key);
+    return Buffer.concat([cipher.update(jsonStr, 'utf8'), cipher.final()]).toString('base64');
 }
 
 async function getCastleAesKey(forceRefresh = false) {
@@ -1836,17 +1860,132 @@ function decryptCastlePayload(bodyStr, key) {
     return JSON.parse(safeJson);
 }
 
-async function castleApiCall(method, apiPath, bodyStr = null) {
+async function getCastleGuid(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && cachedCastleGuid && (now - lastCastleGuidFetch < 3600000)) {
+        return cachedCastleGuid;
+    }
+    if (forceRefresh) {
+        cachedCastleDeviceId = crypto.randomUUID();
+    }
+    const transientGuid = crypto.randomUUID();
+    const report = {
+        apkChannel: 'IndiaA',
+        apkPackageName: 'com.external.castle',
+        apkSignSha1sn: CASTLE_APK_SIGN,
+        apkVersionCode: '166',
+        apkVersionName: '2.1.5',
+        cid: '',
+        customDeviceId: cachedCastleDeviceId,
+        deviceBrand: 'google',
+        deviceName: 'Pixel 7',
+        deviceType: '1',
+        guid: transientGuid,
+        localeIso3Country: 'IND',
+        localeIso3Language: 'eng',
+        mockLocation: false,
+        networkCountryIso: 'in',
+        networkMcc: '405',
+        networkOperatorCode: '405870',
+        networkOperatorName: 'Airtel',
+        osName: 'Android',
+        osVersion: '13',
+        proxy: false,
+        root: false,
+        simCountryIso: 'in',
+        simOperatorName: 'Airtel',
+        simulator: false,
+        timeZoneId: 'Asia/Kolkata',
+        usbDebug: false,
+        vpn: false
+    };
+    const wrapped = JSON.stringify({ val: encryptCastleReport(JSON.stringify(report)) });
+    const key = await getCastleAesKey(false);
+    const res = await castleHttpRequest(
+        'POST',
+        '/share-init/v1.8.7/init/ainit?clientType=1&packageName=com.external.castle&channel=IndiaA&lang=en-US',
+        wrapped,
+        12000,
+        buildCastleDeviceHeaders(transientGuid)
+    );
+    const dec = decryptCastlePayload(res.body, key);
+    const assigned = dec && dec.data && dec.data.guid;
+    if (!assigned) throw new Error('Castle device registration returned no guid');
+    cachedCastleGuid = assigned;
+    lastCastleGuidFetch = now;
+    return cachedCastleGuid;
+}
+
+async function castleApiCall(method, apiPath, bodyStr = null, extraHeaders = null) {
     let key = await getCastleAesKey(false);
-    const res = await castleHttpRequest(method, apiPath, bodyStr, 12000);
+    const res = await castleHttpRequest(method, apiPath, bodyStr, 12000, extraHeaders);
     try {
         return decryptCastlePayload(res.body, key);
     } catch (e) {
         // Retry once with a fresh security key in case key rotated
         key = await getCastleAesKey(true);
-        const res2 = await castleHttpRequest(method, apiPath, bodyStr, 12000);
+        const res2 = await castleHttpRequest(method, apiPath, bodyStr, 12000, extraHeaders);
         return decryptCastlePayload(res2.body, key);
     }
+}
+
+function probeCastleHlsAvailable(hlsUrl, timeoutMs = 5000) {
+    return new Promise((resolve) => {
+        try {
+            const req = https.request(
+                hlsUrl,
+                {
+                    method: 'GET',
+                    headers: { 'User-Agent': 'okhttp/4.9.3', 'Range': 'bytes=0-80' },
+                    timeout: timeoutMs
+                },
+                (res) => {
+                    let chunk = '';
+                    res.on('data', (c) => {
+                        if (chunk.length < 120) chunk += c.toString('utf8');
+                    });
+                    res.on('end', () => {
+                        resolve((res.statusCode === 200 || res.statusCode === 206) && chunk.includes('#EXTM3U'));
+                    });
+                }
+            );
+            req.on('error', () => resolve(false));
+            req.on('timeout', () => {
+                req.destroy();
+                resolve(false);
+            });
+            req.end();
+        } catch (_) {
+            resolve(false);
+        }
+    });
+}
+
+async function expandCastleFullHlsUrls(rawVideoUrl) {
+    if (!rawVideoUrl) return [];
+    const m = rawVideoUrl.match(/https:\/\/img\d*\.([^/]+)\/(hls_mps|hls)\/([a-f0-9]+)\/[^/]+\/index(?:_preview2?)?_(\d+)\.m3u8/i);
+    if (!m) return [];
+    const [, domain, primaryPath, hash, trackNum] = m;
+    const altPath = primaryPath === 'hls' ? 'hls_mps' : 'hls';
+    const indexFile = `index_${trackNum}.m3u8`;
+    const qualities = [
+        { q: 1080, label: 'FHD 1080P' },
+        { q: 720, label: 'HD 720P' },
+        { q: 480, label: 'SD 480P' }
+    ];
+
+    const checks = await Promise.all(
+        qualities.map(async ({ q, label }) => {
+            for (const p of [primaryPath, altPath]) {
+                const candidate = `https://img.${domain}/${p}/${hash}/${q}/${indexFile}`;
+                if (await probeCastleHlsAvailable(candidate)) {
+                    return { label, url: candidate };
+                }
+            }
+            return null;
+        })
+    );
+    return checks.filter(Boolean);
 }
 
 function parseCastleId(rawId) {
@@ -2075,9 +2214,8 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
         if (!epId) return { streams: [] };
 
         const epTitle = targetEp?.title || det?.title || 'Castle Stream';
-        const trackLangs = Array.isArray(targetEp?.tracks)
-            ? targetEp.tracks.map(t => t.languageName).filter(Boolean)
-            : [];
+        const tracks = Array.isArray(targetEp?.tracks) ? targetEp.tracks : [];
+        const trackLangs = tracks.map(t => t.languageName).filter(Boolean);
         const langLabel = trackLangs.length > 0 ? trackLangs.join(' / ') : 'Multi-Audio';
 
         const baseSubs = Array.isArray(targetEp?.subtitles)
@@ -2088,65 +2226,93 @@ async function getNativeCastleStreams(movieId, episodeId = null) {
             }))
             : [];
 
-        const resTargets = [
-            { code: '3', label: 'FHD 1080P' },
-            { code: '2', label: 'HD 720P' },
-            { code: '1', label: 'SD 480P' }
-        ];
+        const callGetVideo2 = async (resCode, languageId, forceNewGuid = false) => {
+            const guid = await getCastleGuid(forceNewGuid);
+            const bodyObj = {
+                mode: '1',
+                appMarket: 'GuanWang',
+                clientType: '1',
+                woolUser: 'false',
+                apkSignKey: CASTLE_APK_SIGN,
+                androidVersion: '13',
+                movieId: String(movieId),
+                episodeId: epId,
+                isNewUser: 'true',
+                resolution: String(resCode),
+                packageName: 'com.external.castle',
+                channel: 'IndiaA'
+            };
+            if (languageId != null) bodyObj.languageId = String(languageId);
+            const vResp = await castleApiCall(
+                'POST',
+                '/film-api/v2.0.7/movie/getVideo2?clientType=1&packageName=com.external.castle&channel=IndiaA&lang=en-US',
+                JSON.stringify(bodyObj),
+                buildCastleDeviceHeaders(guid)
+            );
+            return vResp?.data || null;
+        };
 
-        const streamTasks = resTargets.map(async (rt) => {
-            try {
-                const payload = JSON.stringify({
-                    mode: '1',
-                    appMarket: 'GuanWang',
-                    clientType: '1',
-                    woolUser: 'false',
-                    apkSignKey: CASTLE_APK_SIGN,
-                    androidVersion: '13',
-                    movieId: String(movieId),
-                    episodeId: epId,
-                    isNewUser: 'true',
-                    resolution: rt.code,
-                    packageName: 'com.external.castle'
-                });
-                const vResp = await castleApiCall(
-                    'POST',
-                    '/film-api/v2.0.1/movie/getVideo2?clientType=1&packageName=com.external.castle&channel=IndiaA&lang=en-US',
-                    payload
-                );
-                const vData = vResp?.data;
-                if (!vData || vData.permissionDenied || !vData.videoUrl) return null;
+        // Pick default track (and any tracks that have separate individual video streams)
+        const hasIndividual = tracks.some(t => t && t.existIndividualVideo);
+        const targetTracks = hasIndividual
+            ? tracks.filter(t => t && t.languageId != null).slice(0, 4)
+            : [tracks.find(t => t && t.isDefault) || tracks[0] || { languageId: null, languageName: null }];
 
-                const subs = Array.isArray(vData.subtitles) && vData.subtitles.length > 0
-                    ? vData.subtitles.filter(s => s && s.url).map((s, idx) => ({
-                        id: `castle-sub-${idx}`,
-                        lang: s.title || s.abbreviate || 'English',
-                        url: s.url
-                    }))
-                    : baseSubs;
+        const seenUrls = new Set();
+        const uniqueStreams = [];
 
+        for (const tr of targetTracks) {
+            const trLang = (hasIndividual && tr.languageName) ? tr.languageName : langLabel;
+            let vData = null;
+            for (const resCode of ['2', '3', '1']) {
+                try {
+                    let res = await callGetVideo2(resCode, tr.languageId ?? null, false);
+                    if (res && res.inBlacklist) {
+                        res = await callGetVideo2(resCode, tr.languageId ?? null, true);
+                    }
+                    if (res && !res.inBlacklist && !res.permissionDenied && res.videoUrl) {
+                        vData = res;
+                        break;
+                    }
+                } catch (_) {}
+            }
+            if (!vData || !vData.videoUrl) continue;
+
+            const subs = Array.isArray(vData.subtitles) && vData.subtitles.length > 0
+                ? vData.subtitles.filter(s => s && s.url).map((s, idx) => ({
+                    id: `castle-sub-${idx}`,
+                    lang: s.title || s.abbreviate || 'English',
+                    url: s.url
+                }))
+                : baseSubs;
+
+            // Expand preview/HLS URL into full non-preview 1080p / 720p / 480p playlists
+            const expanded = await expandCastleFullHlsUrls(vData.videoUrl);
+            if (expanded.length > 0) {
+                for (const item of expanded) {
+                    if (seenUrls.has(item.url)) continue;
+                    seenUrls.add(item.url);
+                    uniqueStreams.push({
+                        name: `⚡ [In-App Player] Castle ${item.label}`,
+                        title: `${epTitle} • ${trLang} • Direct HLS`,
+                        url: item.url,
+                        subtitles: subs,
+                        behaviorHints: { notWebReady: false }
+                    });
+                }
+            } else if (!seenUrls.has(vData.videoUrl)) {
+                seenUrls.add(vData.videoUrl);
                 const previewTag = vData.isPreview ? ' (Preview)' : '';
-                return {
-                    name: `⚡ [In-App Player] Castle ${rt.label}`,
-                    title: `${epTitle} • ${langLabel}${previewTag} • Direct HLS`,
+                uniqueStreams.push({
+                    name: `⚡ [In-App Player] Castle HD`,
+                    title: `${epTitle} • ${trLang}${previewTag} • Direct HLS`,
                     url: vData.videoUrl,
                     subtitles: subs,
                     behaviorHints: { notWebReady: false }
-                };
-            } catch (e) {
-                return null;
-            }
-        });
-
-        const resolved = (await Promise.all(streamTasks)).filter(Boolean);
-        const seenUrls = new Set();
-        const uniqueStreams = [];
-        for (const s of resolved) {
-            if (!seenUrls.has(s.url)) {
-                seenUrls.add(s.url);
-                uniqueStreams.push(s);
+                });
             }
         }
+
         return { streams: uniqueStreams };
     } catch (err) {
         console.error(`Native Castle stream error (${movieId}/${episodeId}):`, err.message);
