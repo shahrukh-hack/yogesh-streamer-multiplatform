@@ -2894,7 +2894,7 @@ async function getNativeNetMirrorCatalog(ott = 'nf', searchQuery = '') {
 
         for (const cat of cats) {
             const cateName = String(cat?.cate || ottName).trim();
-            const isSeriesCat = /series|shows|tv|drama|anime/i.test(cateName);
+            const isSeriesCat = /series|shows|tv|drama|anime|originals|sitcom|season/i.test(cateName);
             const ids = String(cat?.ids || '').split(',').map((s) => s.trim()).filter(Boolean);
             for (const id of ids) {
                 if (seen.has(id)) continue;
@@ -2926,6 +2926,46 @@ async function getNativeNetMirrorCatalog(ott = 'nf', searchQuery = '') {
     }
 }
 
+async function fetchNetMirrorSeasonEpisodes(safeOtt, seasonId, token, fallbackSeasonNum, epTemplate) {
+    const out = [];
+    const seen = new Set();
+    let page = 1;
+    while (page <= 4) {
+        try {
+            const res = await netMirrorHttpGet(
+                `episodes.php?id=${encodeURIComponent(seasonId)}&page=${page}`,
+                { ott: safeOtt, usertoken: token },
+                9000
+            );
+            const data = JSON.parse((res.body || '').trim());
+            const eps = Array.isArray(data?.episodes) ? data.episodes : [];
+            for (const ep of eps) {
+                if (!ep || !ep.id || seen.has(String(ep.id))) continue;
+                seen.add(String(ep.id));
+                let sNum = fallbackSeasonNum;
+                if (Array.isArray(ep.info)) {
+                    const sTag = ep.info.find((x) => /^S\d+$/i.test(String(x)));
+                    if (sTag) sNum = parseInt(String(sTag).slice(1), 10) || fallbackSeasonNum;
+                }
+                const eNum = parseInt(String(ep.ep || out.length + 1), 10) || (out.length + 1);
+                out.push({
+                    id: `native:nmep:${safeOtt}:${ep.id}`,
+                    title: ep.t || `Episode ${eNum}`,
+                    season: sNum,
+                    episode: eNum,
+                    overview: ep.ep_desc || '',
+                    thumbnail: buildNetMirrorPoster(epTemplate, String(ep.id), safeOtt)
+                });
+            }
+            if (String(data?.nextPageShow) !== '1' || eps.length === 0) break;
+            page += 1;
+        } catch (e) {
+            break;
+        }
+    }
+    return out;
+}
+
 async function getNativeNetMirrorMeta(ott, itemId) {
     const safeOtt = ['nf', 'pv', 'hs'].includes(ott) ? ott : 'nf';
     const cacheKey = `${safeOtt}:${itemId}`;
@@ -2942,30 +2982,82 @@ async function getNativeNetMirrorMeta(ott, itemId) {
         );
         const post = JSON.parse((res.body || '').trim());
         const title = String(post?.title || post?.title_name || `NetMirror ${itemId}`).trim();
-        const isSeries = post?.type === 't' || (Array.isArray(post?.episodes) && post.episodes.length > 1);
+        const rawSeasons = Array.isArray(post?.season) ? post.season : [];
+        const rawEps = Array.isArray(post?.episodes) ? post.episodes : [];
+        const isSeries = post?.type === 't' || rawSeasons.length > 0 || rawEps.length > 1;
         const poster = buildNetMirrorPoster(post?.main_poster || '', itemId, safeOtt);
         const epTemplate = post?.ep_poster || post?.main_poster || '';
 
         const videos = [];
-        const rawEps = Array.isArray(post?.episodes) ? post.episodes : [];
-        if (isSeries && rawEps.length > 0) {
-            rawEps.forEach((ep, idx) => {
+        const seenEpIds = new Set();
+        const pushRawEpisodes = (list, defaultSeasonNum) => {
+            list.forEach((ep, idx) => {
                 if (!ep || !ep.id) return;
-                let seasonNum = 1;
+                const eid = String(ep.id);
+                if (seenEpIds.has(eid)) return;
+                seenEpIds.add(eid);
+                let seasonNum = defaultSeasonNum;
                 if (Array.isArray(ep.info)) {
                     const sTag = ep.info.find((x) => /^S\d+$/i.test(String(x)));
-                    if (sTag) seasonNum = parseInt(String(sTag).slice(1), 10) || 1;
+                    if (sTag) seasonNum = parseInt(String(sTag).slice(1), 10) || defaultSeasonNum;
                 }
                 const epNum = parseInt(String(ep.ep || idx + 1), 10) || (idx + 1);
                 videos.push({
-                    id: `native:nm:${safeOtt}:${ep.id}`,
+                    id: `native:nmep:${safeOtt}:${eid}`,
                     title: ep.t || `Episode ${epNum}`,
                     season: seasonNum,
                     episode: epNum,
                     overview: ep.ep_desc || '',
-                    thumbnail: buildNetMirrorPoster(epTemplate, String(ep.id), safeOtt)
+                    thumbnail: buildNetMirrorPoster(epTemplate, eid, safeOtt)
                 });
             });
+        };
+
+        if (isSeries) {
+            if (rawSeasons.length > 0) {
+                // Fetch up to 12 seasons concurrently so viewers get every season & episode!
+                const seasonsToFetch = rawSeasons.slice(0, 12);
+                const seasonResults = await Promise.all(
+                    seasonsToFetch.map(async (sObj, idx) => {
+                        const sId = String(sObj?.id || '').trim();
+                        const sLabel = String(sObj?.s || '');
+                        const sNumMatch = sLabel.match(/(\d+)/);
+                        const sNum = sNumMatch ? parseInt(sNumMatch[1], 10) : (idx + 1);
+                        if (!sId) return [];
+                        // If this season is already selected and has no nextPageShow, reuse post.episodes
+                        if (sObj.selected && rawEps.length > 0 && String(post?.nextPageShow) !== '1') {
+                            return rawEps.map((ep, eIdx) => {
+                                let sn = sNum;
+                                if (Array.isArray(ep.info)) {
+                                    const sTag = ep.info.find((x) => /^S\d+$/i.test(String(x)));
+                                    if (sTag) sn = parseInt(String(sTag).slice(1), 10) || sNum;
+                                }
+                                const eNum = parseInt(String(ep.ep || eIdx + 1), 10) || (eIdx + 1);
+                                return {
+                                    id: `native:nmep:${safeOtt}:${ep.id}`,
+                                    title: ep.t || `Episode ${eNum}`,
+                                    season: sn,
+                                    episode: eNum,
+                                    overview: ep.ep_desc || '',
+                                    thumbnail: buildNetMirrorPoster(epTemplate, String(ep.id), safeOtt)
+                                };
+                            }).filter((v) => v && v.id);
+                        }
+                        return fetchNetMirrorSeasonEpisodes(safeOtt, sId, token, sNum, epTemplate);
+                    })
+                );
+                for (const list of seasonResults) {
+                    for (const v of list) {
+                        if (!v || !v.id || seenEpIds.has(v.id)) continue;
+                        seenEpIds.add(v.id);
+                        videos.push(v);
+                    }
+                }
+            }
+            if (videos.length === 0 && rawEps.length > 0) {
+                pushRawEpisodes(rawEps, 1);
+            }
+            videos.sort((a, b) => (a.season - b.season) || (a.episode - b.episode));
         }
 
         const metaObj = {
@@ -8390,9 +8482,10 @@ const server = http.createServer(async (req, res) => {
             return;
         }
 
-        // 🎬 Native NetMirror NewTV Direct HLS Stream Resolver
-        if (rawId.startsWith('native:nm:')) {
-            const parts = rawId.slice('native:nm:'.length).split(':');
+        // 🎬 Native NetMirror NewTV Direct HLS Stream Resolver (supports both native:nm: and native:nmep:)
+        if (rawId.startsWith('native:nm:') || rawId.startsWith('native:nmep:')) {
+            const prefix = rawId.startsWith('native:nmep:') ? 'native:nmep:' : 'native:nm:';
+            const parts = rawId.slice(prefix.length).split(':');
             const ottNm = parts[0] || 'nf';
             const idNm = parts[1] || '';
             const result = await getNativeNetMirrorStreams(ottNm, idNm, host);
