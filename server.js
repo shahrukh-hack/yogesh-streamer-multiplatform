@@ -3276,12 +3276,21 @@ async function getTmdbOttCatalog(ott = 'nf', searchQuery = '') {
             return cached.items;
         }
 
+        const today = new Date().toISOString().slice(0, 10);
+        const regionalLangs = 'ta|te|ml|kn|gu|pa|mr';
         const endpoints = [
-            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=1` },
-            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=2` },
-            { media: 'series', path: `/discover/tv?with_networks=${encodeURIComponent(cfg.networks)}&sort_by=popularity.desc&page=1` },
-            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=1` },
-            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&sort_by=popularity.desc&page=2` }
+            // 1. Released Bollywood / Hindi OTT Movies first
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&with_original_language=hi&primary_release_date.lte=${today}&sort_by=popularity.desc&page=1` },
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&with_original_language=hi&primary_release_date.lte=${today}&sort_by=popularity.desc&page=2` },
+            // 2. Released South Indian & Regional OTT Movies (Telugu, Tamil, Malayalam, Kannada, Gujarati, Punjabi, Marathi)
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&with_original_language=${encodeURIComponent(regionalLangs)}&primary_release_date.lte=${today}&sort_by=popularity.desc&page=1` },
+            // 3. Released Indian Hindi & Regional Web Series (Mirzapur, Panchayat, Family Man, Special Ops, Kapil Show, etc.)
+            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&with_origin_country=IN&first_air_date.lte=${today}&sort_by=popularity.desc&page=1` },
+            { media: 'series', path: `/discover/tv?with_networks=${encodeURIComponent(cfg.networks)}&with_origin_country=IN&first_air_date.lte=${today}&sort_by=popularity.desc&page=1` },
+            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&with_origin_country=IN&first_air_date.lte=${today}&sort_by=popularity.desc&page=2` },
+            // 4. Top Global / Hollywood OTT Hits appended after Indian content
+            { media: 'movie', path: `/discover/movie?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&primary_release_date.lte=${today}&sort_by=popularity.desc&page=1` },
+            { media: 'series', path: `/discover/tv?with_watch_providers=${encodeURIComponent(cfg.providers)}&watch_region=IN&first_air_date.lte=${today}&sort_by=popularity.desc&page=1` }
         ];
 
         const responses = await Promise.all(
@@ -3301,6 +3310,9 @@ async function getTmdbOttCatalog(ott = 'nf', searchQuery = '') {
                 if (seen.has(key)) continue;
                 seen.add(key);
                 const yr = String(item.release_date || item.first_air_date || '').slice(0, 4);
+                const langTag = item.original_language === 'hi'
+                    ? 'Hindi'
+                    : (['ta', 'te', 'ml', 'kn', 'gu', 'pa', 'mr'].includes(item.original_language) ? 'Indian Regional' : 'Dual Audio');
                 const meta = {
                     id: `native:ott:${safeOtt}:${r.media}:${item.id}`,
                     name: title,
@@ -3310,8 +3322,8 @@ async function getTmdbOttCatalog(ott = 'nf', searchQuery = '') {
                     year: yr || undefined,
                     releaseInfo: yr || '',
                     imdbRating: item.vote_average ? Number(item.vote_average).toFixed(1) : '8.2',
-                    description: item.overview || `${title} • ${cfg.label} Direct HLS`,
-                    cat: cfg.label.toUpperCase(),
+                    description: item.overview || `${title} • ${cfg.label} ${langTag} Direct HLS`,
+                    cat: `${cfg.label.toUpperCase()} ${langTag.toUpperCase()}`,
                     isWebPlayable: true
                 };
                 if (r.media === 'series') series.push(meta);
@@ -3319,7 +3331,7 @@ async function getTmdbOttCatalog(ott = 'nf', searchQuery = '') {
             }
         }
 
-        // Interleave movies & series so Home rails show a vibrant mix while Movies & Series tabs both get 40-60+ titles!
+        // Interleave Indian movies & Indian series first so Home rails, Movies tab, and Series tab are rich with Bollywood & Indian OTT!
         const items = [];
         const maxLen = Math.max(movies.length, series.length);
         for (let i = 0; i < maxLen; i++) {
