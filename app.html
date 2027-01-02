@@ -6638,8 +6638,14 @@
             let targetUrl = typeof stream === 'string' ? stream : (stream.url || '');
             if (!targetUrl) return '';
 
-            // Already proxied or YouTube
-            if (targetUrl.includes('/proxy/stream') || targetUrl.includes('youtube.com') || targetUrl.includes('youtu.be') || targetUrl.startsWith('yt:')) {
+            // Already proxied, YouTube, or direct on-device Android ExoPlayer stream (e.g. NetMirror direct device IP)
+            if (
+                (typeof stream === 'object' && stream.directNative === true) ||
+                targetUrl.includes('/proxy/stream') ||
+                targetUrl.includes('youtube.com') ||
+                targetUrl.includes('youtu.be') ||
+                targetUrl.startsWith('yt:')
+            ) {
                 return targetUrl;
             }
 
@@ -7647,9 +7653,9 @@
                     const sourceList = (Array.isArray(activeStreamList) && activeStreamList.length > 0)
                         ? activeStreamList.map((st) => ({
                             name: st.name || st.title || 'Live HD',
-                            url: (st.mpdUrl || getPlayableStreamUrl(st) || st.url || ''),
+                            url: st.directNative ? (st.url || '') : (st.mpdUrl || getPlayableStreamUrl(st) || st.url || ''),
                             clearkey: st.clearkey || '',
-                            headers: st.headers || {}
+                            headers: st.headers || st.behaviorHints?.proxyHeaders?.request || {}
                         })).filter(x => x.url && x.url.startsWith('http'))
                         : [{ name: cleanTitle(title), url, clearkey: '', headers: {} }];
                     const startIdx = Math.max(0, Math.min(activeStreamIndex || 0, sourceList.length - 1));

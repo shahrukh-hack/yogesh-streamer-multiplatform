@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity() {
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.4.0 $deviceTag"
+            userAgentString = "${userAgentString} YogeshStreamerNativeApp/2.4.1 $deviceTag"
         }
         // NOTE: Do NOT call wv.setLayerType(View.LAYER_TYPE_HARDWARE, null) on WebView!
         // The window is already hardware-accelerated; forcing an offscreen hardware layer
@@ -411,6 +411,58 @@ class MainActivity : ComponentActivity() {
                     t.printStackTrace()
                 }
                 return true
+            }
+
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val uri = request?.url ?: return super.shouldInterceptRequest(view, request)
+                if (!"GET".equals(request.method, ignoreCase = true)) {
+                    return super.shouldInterceptRequest(view, request)
+                }
+                val rawPath = uri.encodedPath ?: return super.shouldInterceptRequest(view, request)
+                val decodedPath = Uri.decode(rawPath)
+
+                try {
+                    // 1. Direct On-Device NetMirror Catalogs & Search (runs on user's own phone/TV IP — no TMDB, no Render AWS block)
+                    if (decodedPath.startsWith("/catalog/") && decodedPath.contains("native_netmirror_")) {
+                        val ott = when {
+                            decodedPath.contains("_prime") -> "pv"
+                            decodedPath.contains("_hotstar") -> "hs"
+                            else -> "nf"
+                        }
+                        val searchQuery = if (decodedPath.contains("search=")) {
+                            decodedPath.substringAfter("search=").removeSuffix(".json")
+                        } else ""
+                        val json = com.yogesh.streamer.core.scrapers.NetMirrorScraper.fetchCatalogJson(ott, searchQuery)
+                        return buildJsonResponse(json)
+                    }
+
+                    // 2. Direct On-Device NetMirror Multi-Season Metadata
+                    if (decodedPath.startsWith("/meta/") && decodedPath.contains("native:nm:")) {
+                        val rest = decodedPath.substringAfter("native:nm:").removeSuffix(".json")
+                        val parts = rest.split(":")
+                        val ott = parts.getOrNull(0) ?: "nf"
+                        val itemId = parts.getOrNull(1) ?: ""
+                        val json = com.yogesh.streamer.core.scrapers.NetMirrorScraper.fetchMetaJson(ott, itemId)
+                        return buildJsonResponse(json)
+                    }
+
+                    // 3. Direct On-Device NetMirror HLS Streams (movie/root native:nm: and episode native:nmep:)
+                    if (decodedPath.startsWith("/stream/") && (decodedPath.contains("native:nm:") || decodedPath.contains("native:nmep:"))) {
+                        val rest = if (decodedPath.contains("native:nmep:")) {
+                            decodedPath.substringAfter("native:nmep:").removeSuffix(".json")
+                        } else {
+                            decodedPath.substringAfter("native:nm:").removeSuffix(".json")
+                        }
+                        val parts = rest.split(":")
+                        val ott = parts.getOrNull(0) ?: "nf"
+                        val itemId = parts.getOrNull(1) ?: ""
+                        val json = com.yogesh.streamer.core.scrapers.NetMirrorScraper.fetchStreamsJson(ott, itemId)
+                        return buildJsonResponse(json)
+                    }
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                }
+                return super.shouldInterceptRequest(view, request)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -635,6 +687,21 @@ class MainActivity : ComponentActivity() {
         fun isTv(): Boolean = isTvDevice
 
         @JavascriptInterface
-        fun getAppVersion(): String = "2.4.0"
+        fun getAppVersion(): String = "2.4.1"
+    }
+
+    private fun buildJsonResponse(json: String): WebResourceResponse {
+        val headers = mapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Cache-Control" to "no-cache"
+        )
+        return WebResourceResponse(
+            "application/json",
+            "UTF-8",
+            200,
+            "OK",
+            headers,
+            java.io.ByteArrayInputStream(json.toByteArray(Charsets.UTF_8))
+        )
     }
 }
